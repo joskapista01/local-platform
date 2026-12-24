@@ -1,4 +1,4 @@
-# The ops agent's identity. The agent runs outside the cluster and gets a short-lived token (platform.sh agent-kubeconfig).
+# The ops agent's identity. The agent runs outside the cluster and gets a short-lived token.
 # On its own the identity can read nothing. A project gives it access with a RoleBinding in its own namespace.
 apiVersion: v1
 kind: Namespace

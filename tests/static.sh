@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 shellcheck platform.sh tests/*.sh
-for dir in argocd root/apps platform/monitoring platform/ops-agent; do
+for dir in install/argocd gitops/*/; do
   echo "# $dir"
   kubectl kustomize "$dir" | kubeconform -strict -summary -kubernetes-version 1.37.4 \
     -skip CustomResourceDefinition \

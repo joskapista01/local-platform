@@ -1,0 +1,17 @@
+# Argo CD manages itself after the first install: merge a version change in install/argocd and it upgrades.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  labels: {source: local-platform}
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/joskapista01/local-platform
+    targetRevision: main
+    path: install/argocd
+  destination: {server: https://kubernetes.default.svc, namespace: argocd}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]

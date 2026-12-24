@@ -62,8 +62,20 @@ retry() { # <seconds> <command>...
   until "$@"; do ((SECONDS < end)) || return 1; sleep 3; done
 }
 
+echo "# apps"
+healthy() {
+  local states
+  states="$(admin get applications -n argocd -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}')"
+  echo "$states"
+  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 6 ]]
+}
+check "every app is synced and healthy" retry 300 healthy
+
 echo "# ops agent identity"
-./platform.sh agent-kubeconfig "$tmp/agent" 10
+admin config view --raw --minify >"$tmp/agent"
+agent config unset users >/dev/null
+agent config set-credentials ops-agent --token="$(admin create token ops-agent -n ops-agent --duration=10m)" >/dev/null
+agent config set-context --current --user=ops-agent >/dev/null
 while read -r verb resource; do
   check "agent can $verb $resource in shop" can "$verb" "$resource" shop
 done <<EOF
@@ -100,8 +112,8 @@ check "pod cannot reach the API server" blocked kubernetes.default.svc.cluster.l
 echo "# Argo CD projects"
 rejected() { admin get application "$1" -n argocd -o jsonpath='{.status.conditions[*].message}' | grep -q "not permitted"; }
 repo=https://github.com/joskapista01/local-platform
-application e2e-rogue ops-agent-test-app "$repo" platform/ops-agent kube-system | admin apply -f - >/dev/null
-application e2e-default default "$repo" platform/ops-agent shop | admin apply -f - >/dev/null
+application e2e-rogue ops-agent-test-app "$repo" gitops/ops-agent kube-system | admin apply -f - >/dev/null
+application e2e-default default "$repo" gitops/ops-agent shop | admin apply -f - >/dev/null
 check "app project cannot use another repo or namespace" retry 60 rejected e2e-rogue
 check "default project cannot deploy anything" retry 60 rejected e2e-default
 

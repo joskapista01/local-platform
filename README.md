@@ -39,26 +39,31 @@ You need Docker, [k3d](https://k3d.io), kubectl and git. On Windows, run this in
 All ports bind to 127.0.0.1. 19090 and 19093 are the ports the old Lab 002 cluster used, so delete that one first
 (`k3d cluster delete ops-lab`).
 
-Run `up` again after a reboot. `stop` pauses the cluster, `down` deletes it, and everything in Git comes back with `up`.
+`up` installs the cluster and Argo CD, nothing else. Argo CD then installs everything in `gitops/`; follow it with
+`./platform.sh status`. Run `up` again after a reboot. `stop` pauses the cluster, `down` deletes it, and everything in Git
+comes back with `up`.
 
 ## Layout
 
 | Folder | Content |
 |---|---|
-| `cluster/` | k3d config |
-| `argocd/` | Argo CD, pinned by commit. It upgrades itself when a version change is merged |
-| `root/` | The app of apps. `root/apps/kustomization.yaml` lists everything that runs on the cluster |
-| `platform/` | Shared services: monitoring, and the ops agent's identity |
-| `projects/<name>/` | What one project is granted: namespace, quota, network policy, access, Argo CD project |
+| `install/` | What the script applies: k3d config, Argo CD pinned by commit, and the root Application |
+| `gitops/apps/` | The app of apps: one file per app, listed in `kustomization.yaml` |
+| `gitops/<app>/` | The manifests of one app |
 
-## Add a project
+**Where an app lives:** if it needs no build, its manifests live here. If it has its own code and image, it gets its own
+repo with its manifests, as `ops-agent-test-app` does. Then this repo holds only its Application and what the platform
+grants it: namespace, quota, network policy and access.
 
-1. Copy `projects/ops-agent-test-app`, and change the names, the repo and the path.
-2. List the folder in `root/apps/kustomization.yaml`.
+## Add an app
+
+1. Put the manifests in `gitops/<app>/`. For an app with its own repo, copy `gitops/ops-agent-test-app/` instead.
+2. Add `gitops/apps/<app>.yaml` and list it in `gitops/apps/kustomization.yaml`. Copy `monitoring.yaml`, or
+   `ops-agent-test-app.yaml` for an app with its own repo.
 3. Open a PR. To try it first: `./platform.sh up --revision <branch>`. After the merge, `./platform.sh up` goes back to `main`.
 
-To let the ops agent investigate a namespace, keep the label `ops-agent: investigate` (its alerts start the agent) and
-`access.yaml` (the agent can read it).
+To let the ops agent investigate a namespace, give it the label `ops-agent: investigate` (its alerts start the agent) and
+an `access.yaml` (the agent can read it).
 
 ## Guardrails
 
@@ -67,7 +72,7 @@ To let the ops agent investigate a namespace, keep the label `ops-agent: investi
 - **The built-in Argo CD project is emptied**, so an Application that names no project deploys nothing.
 - **Workloads are boxed in:** restricted Pod Security, a memory and CPU quota, traffic only inside the namespace plus DNS.
 - **The ops agent only reads:** pods, logs, events, services, config maps and deployments, only in namespaces that bind it.
-  No Secrets, no exec. `./platform.sh agent-kubeconfig <file>` gives a kubeconfig with a 30-minute token.
+  No Secrets, no exec.
 
 **Merging to `main` in this repo is cluster admin on your laptop's cluster.** Protect `main`. Also, anything on the
 laptop can open Prometheus and Alertmanager, which have no login.

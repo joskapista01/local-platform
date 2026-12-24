@@ -1,7 +1,0 @@
-# Everything that runs on the cluster. To add a project: copy projects/ops-agent-test-app, adjust it, list it here.
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - appprojects.yaml
-  - platform.yaml
-  - ../../projects/ops-agent-test-app

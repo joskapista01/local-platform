@@ -1,3 +1,22 @@
+# What the platform grants the project: namespace, quota, network policy, access. The app itself is the last document.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ops-agent-test-app-setup
+  namespace: argocd
+  labels: {source: local-platform}
+  finalizers: [resources-finalizer.argocd.argoproj.io] # removing the project also removes its namespace
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/joskapista01/local-platform
+    targetRevision: main
+    path: gitops/ops-agent-test-app
+  destination: {server: https://kubernetes.default.svc, namespace: shop}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+---
 # What the app repo may deploy: these kinds, into this namespace, nothing cluster-wide. A merged PR there cannot
 # change its own permissions, quota or network policy, because those kinds are refused.
 apiVersion: argoproj.io/v1alpha1

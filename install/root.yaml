@@ -1,4 +1,4 @@
-# The app of apps. platform.sh applies this one object; Argo CD creates everything else from Git.
+# The app of apps, and the only thing platform.sh hands to Argo CD besides its project. The rest comes from gitops/.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -9,7 +9,7 @@ spec:
   source:
     repoURL: https://github.com/joskapista01/local-platform
     targetRevision: main
-    path: root/apps
+    path: gitops/apps
   destination: {server: https://kubernetes.default.svc, namespace: argocd}
   syncPolicy:
     automated: {prune: true, selfHeal: true}

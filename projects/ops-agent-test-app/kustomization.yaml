@@ -1,7 +1,0 @@
-# Everything the platform grants this project, in one folder. The app itself lives in its own repo.
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - namespace.yaml
-  - access.yaml
-  - argocd.yaml

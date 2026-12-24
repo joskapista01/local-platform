@@ -1,0 +1,9 @@
+# The app of apps: every app on the cluster, one file each.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - appprojects.yaml
+  - argocd.yaml
+  - monitoring.yaml
+  - ops-agent.yaml
+  - ops-agent-test-app.yaml
