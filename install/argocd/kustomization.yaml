@@ -1,0 +1,44 @@
+# Argo CD v3.6.7, pinned by commit so the manifest cannot change under the tag.
+# To upgrade: take the commit of the new tag (git ls-remote --tags), change it here and open a PR.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/803c55c4f03d8800ec228b9c24dd302c23df2ec1/manifests/install.yaml
+patches:
+  # Not used on a laptop: SSO, notifications, ApplicationSets.
+  - target:
+      labelSelector: app.kubernetes.io/name in (argocd-dex-server,argocd-notifications-controller,argocd-applicationset-controller,argocd-notifications-controller-metrics)
+    patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: Any
+      metadata: {name: any}
+  - target: {kind: ConfigMap, name: argocd-cm}
+    patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-cm}
+      data:
+        # GitHub cannot reach a laptop with a webhook, so poll. A merge is live in about a minute.
+        timeout.reconciliation: 60s
+        timeout.reconciliation.jitter: 10s
+  - target: {kind: ConfigMap, name: argocd-cmd-params-cm}
+    patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-cmd-params-cm}
+      data:
+        server.insecure: "true" # plain HTTP, published on 127.0.0.1 only
+  - target: {kind: Service, name: argocd-server}
+    patch: |
+      - {op: add, path: /spec/type, value: NodePort}
+      - {op: add, path: /spec/ports/0/nodePort, value: 30080}
+  # The images are version tags. Do not contact the registry again on every restart, so the cluster starts offline.
+  - target: {kind: Deployment|StatefulSet, name: argocd-(redis|repo-server|server|application-controller)}
+    patch: |
+      - {op: replace, path: /spec/template/spec/containers/0/imagePullPolicy, value: IfNotPresent}
+  - target: {kind: Deployment, name: argocd-(redis|repo-server)}
+    patch: |
+      - {op: add, path: /spec/template/spec/initContainers/0/imagePullPolicy, value: IfNotPresent}

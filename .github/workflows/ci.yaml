@@ -1,0 +1,44 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Install kubeconform
+        run: |
+          curl -fsSLo /tmp/kubeconform.tgz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  /tmp/kubeconform.tgz" | sha256sum -c
+          sudo tar xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
+      - run: tests/static.sh
+  cluster:
+    # The same script you run on the laptop, on a throwaway cluster that follows this branch.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REVISION: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Install k3d
+        run: |
+          curl -fsSLo /tmp/k3d https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64
+          echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  /tmp/k3d" | sha256sum -c
+          sudo install /tmp/k3d /usr/local/bin/k3d
+      - run: ./platform.sh up --revision "$REVISION"
+      - run: tests/e2e.sh
+      - if: failure()
+        run: |
+          export KUBECONFIG="$HOME/.kube/local-platform.yaml"
+          kubectl get applications,pods -A
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40

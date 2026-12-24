@@ -1,0 +1,6 @@
+# What the platform grants this project. The app itself lives in its own repo, because it has a build.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - access.yaml

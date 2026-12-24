@@ -1,0 +1,16 @@
+# The app of apps, and the only thing platform.sh hands to Argo CD besides its project. The rest comes from gitops/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/joskapista01/local-platform
+    targetRevision: main
+    path: gitops/apps
+  destination: {server: https://kubernetes.default.svc, namespace: argocd}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]

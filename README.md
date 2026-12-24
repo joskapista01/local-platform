@@ -1,3 +1,91 @@
 # local-platform
 
-One general-purpose local Kubernetes cluster (k3d), with Argo CD, defined as code.
+One general-purpose local Kubernetes cluster (k3d), with Argo CD, defined as code. Each project gets its own namespace
+and permissions on it. Labs that break the cluster itself should use a throwaway k3d cluster instead.
+
+```mermaid
+flowchart LR
+  you[You] -- merge --> platform[local-platform repo]
+  you -- merge --> app[ops-agent-test-app repo]
+  subgraph k3d["k3d cluster 'local'"]
+    argo[Argo CD] --> mon[monitoring: Prometheus, Alertmanager]
+    argo --> shop[shop: the test app]
+    shop --> mon
+  end
+  platform -- polled every minute --> argo
+  app -- polled every minute --> argo
+  agent[Ops agent on the laptop] -- read-only --> shop
+  mon -- alerts, polled --> agent
+```
+
+Argo CD pulls from GitHub, so nothing outside the laptop needs access to the cluster. No credentials are stored here:
+both repos are public.
+
+## Setup
+
+You need Docker, [k3d](https://k3d.io), kubectl and git. On Windows, run this in WSL 2 with Docker Desktop.
+
+```
+./platform.sh up
+```
+
+| What | Where |
+|---|---|
+| Argo CD | http://127.0.0.1:18080, login from `./platform.sh argocd` |
+| Prometheus | http://127.0.0.1:19090 |
+| Alertmanager | http://127.0.0.1:19093 |
+| Admin kubeconfig | `~/.kube/local-platform.yaml`; `~/.kube/config` is never changed |
+
+All ports bind to 127.0.0.1. 19090 and 19093 are the ports the old Lab 002 cluster used, so delete that one first
+(`k3d cluster delete ops-lab`).
+
+`up` installs the cluster and Argo CD, nothing else. Argo CD then installs everything in `gitops/`; follow it with
+`./platform.sh status`. Run `up` again after a reboot. `stop` pauses the cluster, `down` deletes it, and everything in Git
+comes back with `up`.
+
+## Layout
+
+| Folder | Content |
+|---|---|
+| `install/` | What the script applies: k3d config, Argo CD pinned by commit, and the root Application |
+| `gitops/apps/` | The app of apps: one file per app, listed in `kustomization.yaml` |
+| `gitops/<app>/` | The manifests of one app |
+
+**Where an app lives:** if it needs no build, its manifests live here. If it has its own code and image, it gets its own
+repo with its manifests, as `ops-agent-test-app` does. Then this repo holds only its Application and what the platform
+grants it: namespace, quota, network policy and access.
+
+## Add an app
+
+1. Put the manifests in `gitops/<app>/`. For an app with its own repo, copy `gitops/ops-agent-test-app/` instead.
+2. Add `gitops/apps/<app>.yaml` and list it in `gitops/apps/kustomization.yaml`. Copy `monitoring.yaml`, or
+   `ops-agent-test-app.yaml` for an app with its own repo.
+3. Open a PR. To try it first: `./platform.sh up --revision <branch>`. After the merge, `./platform.sh up` goes back to `main`.
+
+To let the ops agent investigate a namespace, give it the label `ops-agent: investigate` (its alerts start the agent) and
+an `access.yaml` (the agent can read it).
+
+## Guardrails
+
+- **An app repo cannot widen its own rights.** Its Argo CD project allows only Deployments, Services and ConfigMaps in its
+  own namespace. Permissions, quotas and network policies are changed here.
+- **The built-in Argo CD project is emptied**, so an Application that names no project deploys nothing.
+- **Workloads are boxed in:** restricted Pod Security, a memory and CPU quota, traffic only inside the namespace plus DNS.
+- **The ops agent only reads:** pods, logs, events, services, config maps and deployments, only in namespaces that bind it.
+  No Secrets, no exec.
+
+**Merging to `main` in this repo is cluster admin on your laptop's cluster.** Protect `main`. Also, anything on the
+laptop can open Prometheus and Alertmanager, which have no login.
+
+## Tests
+
+`tests/static.sh` validates all manifests (needs shellcheck and kubeconform). `tests/e2e.sh` checks the guardrails and the
+alert path on the running cluster; it adds short-lived pods to `shop`, and one of them raises a real alert, so stop the
+ops agent first. CI runs both on every PR, on a fresh cluster on a GitHub-hosted runner.
+
+## Sources (checked 2026-12-24)
+
+- App of apps: https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/
+- Argo CD projects: https://argo-cd.readthedocs.io/en/stable/user-guide/projects/
+- k3d config file: https://k3d.io/stable/usage/configfile/
+- Pod Security Standards: https://kubernetes.io/docs/concepts/security/pod-security-standards/
