@@ -88,6 +88,9 @@ def work(tmp_path):
     ("Edit", "README.md", False),
     ("Write", "apps/shop/deployment.yaml", False),
     ("WebFetch", "x", False),
+    ("mcp__query__search_logs", "x", True),
+    ("mcp__query__delete_logs", "x", False),
+    ("mcp__other__search_logs", "x", False),
 ])
 def test_files(work, tool, path, ok):
     assert (policy.check(tool, {"file_path": path}, work) is None) is ok

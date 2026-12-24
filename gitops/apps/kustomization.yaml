@@ -8,5 +8,6 @@ resources:
   - monitoring.yaml
   - logs.yaml
   - grafana.yaml
+  - query-mcp.yaml
   - ops-agent.yaml
   - ops-agent-test-app.yaml

@@ -11,12 +11,15 @@ flowchart LR
     argo[Argo CD] --> mon[monitoring: Prometheus, Alertmanager]
     argo --> logs[logs: Alloy, Loki]
     argo --> grafana[Grafana]
+    argo --> query[query-mcp]
     argo --> shop[shop: the test app]
     argo --> agent[ops-agent: Claude Code]
     shop --> mon
     mon -- alerts, polled --> agent
     agent -- read-only --> shop
     agent -- telemetry --> logs
+    agent -- queries --> query
+    query -- shop only --> logs & mon
     logs --> grafana
     mon --> grafana
   end
@@ -101,10 +104,10 @@ an `access.yaml` (the agent can read it).
   own namespace. Permissions, quotas and network policies are changed here.
 - **The built-in Argo CD project is emptied**, so an Application that names no project deploys nothing.
 - **Workloads are boxed in:** restricted Pod Security, a memory and CPU quota, traffic only inside the namespace plus DNS.
-- **Logs are readable only through Grafana's login.** Loki accepts connections only from Alloy and Grafana. Alloy runs as
-  root without capabilities, with a read-only view of the pod log folder, because those files belong to root.
+- **Logs are readable only through Grafana's login.** Loki accepts connections only from Alloy, Grafana and
+  the query server of the ops agent, which is limited to `shop`. Alloy runs as root without capabilities, with a read-only view of the pod log folder, because those files belong to root.
 - **The ops agent only reads:** pods, logs, events, services, config maps and deployments, only in namespaces that bind it.
-  No Secrets, no exec.
+  No Secrets, no exec. Logs and metrics over time come from [query-mcp](gitops/query-mcp/README.md).
 
 **Merging to `main` in this repo is cluster admin on your laptop's cluster.** Protect `main`. Also, anything on the
 laptop can open Prometheus and Alertmanager, which have no login.

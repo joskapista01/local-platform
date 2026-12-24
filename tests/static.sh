@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 shellcheck platform.sh tests/*.sh
-python3 -m pytest -q gitops/ops-agent
+python3 -m pytest -q gitops/ops-agent gitops/query-mcp
 for dir in install/argocd gitops/*/; do
   echo "# $dir"
   kubectl kustomize "$dir" | kubeconform -strict -summary -kubernetes-version 1.37.4 \

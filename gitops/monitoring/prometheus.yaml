@@ -1,3 +1,22 @@
+# To find the node and read the container metrics of its kubelet.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: prometheus}
+rules:
+  - {apiGroups: [""], resources: [nodes], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [nodes/metrics], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: prometheus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: prometheus}
+subjects:
+  - {kind: ServiceAccount, name: prometheus, namespace: monitoring}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: prometheus, namespace: monitoring}
@@ -6,7 +25,7 @@ spec:
   template:
     metadata: {labels: {app: prometheus}}
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: prometheus
       securityContext: {seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: prometheus

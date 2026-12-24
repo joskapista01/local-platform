@@ -4,7 +4,7 @@ metadata:
   name: logs
   labels: {pod-security.kubernetes.io/enforce: privileged} # Alloy mounts the node's log folder, read-only
 ---
-# Loki has no login. Only Alloy may write, and only Grafana may read.
+# Loki has no login. Only Alloy may write, and only Grafana and the query server of the ops agent may read.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: loki, namespace: logs}
@@ -16,6 +16,8 @@ spec:
         - podSelector: {matchLabels: {app: alloy}}
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: grafana}}
           podSelector: {matchLabels: {app: grafana}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: query-mcp}}
+          podSelector: {matchLabels: {app: query-mcp}}
       ports: [{port: 3100}]
 ---
 apiVersion: networking.k8s.io/v1

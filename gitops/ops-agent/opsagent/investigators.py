@@ -64,15 +64,23 @@ class ClaudeCode:
                 "args": ["-I", str(HOOK), str(task.workdir), str(task.run_dir / "tools.jsonl")]}
         return {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}}
 
+    def mcp_servers(self) -> dict:
+        if not self.options.get("query_server"):
+            return {}
+        return {"query": {"type": "http", "url": self.options["query_server"],
+                          "headers": {"X-Run-Id": os.environ.get("RUN_ID", "unknown")}}}  # for the server's audit log
+
     def investigate(self, task: Task) -> Result:
         env = self.environment(task.kubeconfig)
         settings = task.run_dir / "settings.json"
         settings.write_text(json.dumps(self.settings(task), indent=2), "utf-8")
+        mcp = task.run_dir / "mcp.json"
+        mcp.write_text(json.dumps({"mcpServers": self.mcp_servers()}), "utf-8")
         command = [
             self.executable(), "-p",
             "--restricted",                     # ignore user and project settings, plugins and their hooks
             "--settings", str(settings),
-            "--strict-mcp-config",              # no MCP servers or connectors
+            "--strict-mcp-config", "--mcp-config", str(mcp),  # no other MCP servers or connectors
             "--disable-slash-commands",
             "--tools", "Bash,Read,Edit",
             "--permission-mode", "dontAsk",     # whatever the hook does not allow is refused

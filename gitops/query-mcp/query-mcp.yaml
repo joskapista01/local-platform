@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: query-mcp, namespace: query-mcp}
+spec:
+  selector: {matchLabels: {app: query-mcp}}
+  template:
+    metadata: {labels: {app: query-mcp}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 2
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: server
+          image: python@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+          command: [python3, /app/server.py]
+          env: [{name: NAMESPACE, value: shop}, {name: PYTHONDONTWRITEBYTECODE, value: "1"}]
+          ports: [{containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: code, mountPath: /app}]
+        - name: prom-label-proxy # adds namespace="shop" to every selector of a PromQL query; only reachable inside the pod
+          image: prometheuscommunity/prom-label-proxy:v0.16.2@sha256:5709cd2e1add82a57bc613fe34f0f6864fdba84d77c13f87e2508fc0eaf71888
+          args:
+            - -insecure-listen-address=127.0.0.1:9091
+            - -upstream=http://prometheus.monitoring:9090
+            - -label=namespace
+            - -label-value=shop
+            - -error-on-replace # refuse a query for another namespace, instead of answering it with data from shop
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}
+          securityContext: *restricted
+      volumes:
+        - {name: code, configMap: {name: code}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: query-mcp, namespace: query-mcp}
+spec:
+  selector: {app: query-mcp}
+  ports: [{port: 8000}]

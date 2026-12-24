@@ -1,0 +1,10 @@
+# Read-only log and metric queries for the ops agent, limited to the namespace shop. See server.py.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: query-mcp
+resources:
+  - namespace.yaml
+  - query-mcp.yaml
+configMapGenerator: # new content gets a new name, which restarts the pod
+  - name: code
+    files: [server.py]

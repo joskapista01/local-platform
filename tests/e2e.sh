@@ -68,7 +68,7 @@ healthy() {
   local states
   states="$(admin get applications -n argocd -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}')"
   echo "$states"
-  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 9 ]]
+  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 10 ]]
 }
 check "every app is synced and healthy" retry 300 healthy
 
@@ -155,5 +155,21 @@ anonymous() { ! loki_has '{k8s_job_name="e2e-run"} | user_email != ""'; }
 check "telemetry is stored without the user's address" anonymous
 run_blocked() { ! in_run nc -w 3 "$1" "$2" </dev/null; }
 check "a run cannot reach Loki directly" run_blocked loki.logs.svc.cluster.local 3100
+
+echo "# queries of the ops agent"
+query() { # <tool> <arguments>
+  in_run wget -qO- --header "Content-Type: application/json" http://query-mcp.query-mcp:8000/mcp --post-data \
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | tee "$tmp/answer"
+}
+finds() { query "$1" "$2" | grep -F "$3"; }
+nothing() { query "$1" "$2" >/dev/null && grep -F '"text": "no data"' "$tmp/answer"; }
+check "a run can search the logs of shop" retry 30 finds search_logs '{"contains":"e2e last words"}' "e2e-crash/e2e-crash"
+check "a run can read the events of shop" finds search_logs '{"source":"events","contains":"e2e-crash"}' "Pod/e2e-crash"
+check "a run can read the metrics of shop" retry 60 finds query_metrics '{"promql":"container_memory_working_set_bytes"}' "namespace=shop"
+check "another namespace is refused for logs" finds search_logs '{"namespace":"argocd"}' "unknown arguments"
+check "another namespace is refused for metrics" finds query_metrics '{"promql":"kube_pod_status_phase{namespace=\"argocd\"}"}' "query refused"
+check "cluster-wide series do not exist" nothing query_metrics '{"promql":"argocd_app_info or up"}'
+check "every query is in the audit log" retry 60 loki_has '{namespace="query-mcp"} |= "audit" |= "e2e last words"'
+check "app pod cannot use the query server" blocked query-mcp.query-mcp.svc.cluster.local 8000
 
 exit "$failed"
