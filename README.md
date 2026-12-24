@@ -155,6 +155,26 @@ laptop can open Prometheus and Alertmanager, which have no login.
 alert and log paths on the running cluster; it adds short-lived pods to `shop`, and one of them raises a real alert. The ops
 agent ignores it, because it only handles the `shop-api` container. CI runs both on every PR, on a fresh cluster on a GitHub-hosted runner.
 
+## Pull requests that change tests or CI
+
+Nothing stops a coding agent from weakening a test to get a green result, so a change to tests or CI must be easy to see.
+Such a pull request gets the label `⚠ touches-tests` and one comment that lists the files. The check
+`tests-and-ci-explained` fails until the description explains each file, by path or by folder:
+
+```
+## Test and CI changes
+- `tests/e2e.sh`: the port moved to 8081, the assertion is the same.
+```
+
+It covers `.github/`, every `tests/` folder, `test_*.py`, `conftest.py` and `pytest.ini`, so also itself. It sees that a
+reason exists, not that it is true; that part is your review. Dependabot's own commits are flagged but need no reason.
+
+The check is a [composite action](.github/actions/flag-test-changes/action.yaml) that other repos use too. Copy
+[the workflow](.github/workflows/flag-test-changes.yaml), pin the action to a commit instead of `main`, and add other
+check scripts with the input `paths`. It runs on `pull_request_target`, which takes the workflow from `main`: a pull
+request cannot switch off its own check, and it works for forks. That event has a token that can write to pull requests, so the workflow must
+never check out or run code from the pull request.
+
 ## Sources (checked 2026-12-24)
 
 - App of apps: https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/
@@ -167,3 +187,4 @@ agent ignores it, because it only handles the `shop-api` container. CI runs both
 - 1Password service accounts: https://www.1password.dev/service-accounts/get-started, their request limits:
   https://www.1password.dev/service-accounts/rate-limits
 - Pod Security Standards: https://kubernetes.io/docs/concepts/security/pod-security-standards/
+- `pull_request_target`: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target

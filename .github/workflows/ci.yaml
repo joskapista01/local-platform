@@ -21,6 +21,7 @@ jobs:
           echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  /tmp/kubeconform.tgz" | sha256sum -c
           sudo tar xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
       - run: pip install --break-system-packages pytest==9.1.1
+      - run: python3 -m pytest -q .github/actions
       - run: tests/static.sh
   cluster:
     # The same script you run on the laptop, on a throwaway cluster that follows this branch.
