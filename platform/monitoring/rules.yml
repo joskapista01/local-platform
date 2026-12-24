@@ -1,0 +1,18 @@
+groups:
+  - name: ops-agent
+    rules:
+      - alert: ContainerCrashLooping
+        # Not waiting_reason="CrashLoopBackOff": the container reports that reason only part of the time.
+        # The ready==0 term ends the alert as soon as the broken pod is gone. Grouped without the pod name, so a
+        # new ReplicaSet does not look like a new incident. For long-lived pods, use increase() over a window.
+        # The last line limits it to namespaces labelled ops-agent=investigate.
+        expr: |
+          max by (namespace, container) (
+            kube_pod_container_status_restarts_total >= 2
+            and on (namespace, pod, container) kube_pod_container_status_ready == 0
+          )
+          and on (namespace) kube_namespace_labels{label_ops_agent="investigate"}
+        for: 10s
+        labels: {severity: warning, agent: investigate}
+        annotations:
+          summary: 'Container {{ $labels.container }} in {{ $labels.namespace }} is crash looping'

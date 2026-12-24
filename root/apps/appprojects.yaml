@@ -1,0 +1,23 @@
+# For the cluster itself. Only this repo may use it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  sourceRepos: [https://github.com/joskapista01/local-platform]
+  destinations: [{server: https://kubernetes.default.svc, namespace: "*"}]
+  clusterResourceWhitelist: [{group: "*", kind: "*"}]
+---
+# Argo CD's built-in project allows everything. Empty it, so an Application that names no project cannot deploy.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  sourceRepos: []
+  destinations: []
+  clusterResourceWhitelist: []
