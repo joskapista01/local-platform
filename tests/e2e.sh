@@ -22,6 +22,8 @@ check() { # <description> <command>...
 cleanup() {
   admin delete pod e2e-crash e2e-net -n shop --ignore-not-found --wait=false >/dev/null || true
   admin delete pod e2e-run -n ops-agent --ignore-not-found --wait=false >/dev/null || true
+  admin delete externalsecret,secretstore e2e-eso -n ops-agent --ignore-not-found --wait=false >/dev/null || true
+  admin delete pod e2e-eso -n external-secrets --ignore-not-found --wait=false >/dev/null || true
   admin delete application e2e-rogue e2e-default -n argocd --ignore-not-found --wait=false >/dev/null || true
   rm -rf "$tmp"
 }
@@ -68,7 +70,10 @@ healthy() {
   local states
   states="$(admin get applications -n argocd -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}')"
   echo "$states"
-  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 10 ]]
+  # Without a 1Password token, as in CI, this app cannot be healthy.
+  admin get secret onepassword-token -n ops-agent >/dev/null 2>&1 ||
+    states="${states/ops-agent-secrets=Synced\/Degraded/ops-agent-secrets=Synced\/Healthy}"
+  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 13 ]]
 }
 check "every app is synced and healthy" retry 300 healthy
 
@@ -117,6 +122,34 @@ application e2e-rogue ops-agent-test-app "$repo" gitops/ops-agent kube-system | 
 application e2e-default default "$repo" gitops/ops-agent shop | admin apply -f - >/dev/null
 check "app project cannot use another repo or namespace" retry 60 rejected e2e-rogue
 check "default project cannot deploy anything" retry 60 rejected e2e-default
+
+echo "# secrets from 1Password"
+# A store with a fixed value stands in for 1Password, so this needs no account.
+admin apply -f - >/dev/null <<EOF
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: {name: e2e-eso, namespace: ops-agent}
+spec: {provider: {fake: {data: [{key: item/credential, value: e2e-value}]}}}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: e2e-eso, namespace: ops-agent}
+spec:
+  secretStoreRef: {kind: SecretStore, name: e2e-eso}
+  data: [{secretKey: token, remoteRef: {key: item/credential}}]
+EOF
+synced() { [[ $(admin get secret e2e-eso -n ops-agent -o jsonpath='{.data.token}' | base64 -d) == e2e-value ]]; }
+check "ESO creates a Secret for the ops agent" retry 60 synced
+eso_can() { [[ $(admin auth can-i "$1" "$2" -n "$3" --as=system:serviceaccount:external-secrets:external-secrets 2>/dev/null) == "$4" ]]; }
+check "ESO can read Secrets in ops-agent" eso_can get secrets ops-agent yes
+for ns in argocd shop external-secrets kube-system; do check "ESO cannot read Secrets in $ns" eso_can get secrets "$ns" no; done
+check "ESO cannot create service account tokens" eso_can create serviceaccounts/token ops-agent no
+pod e2e-eso "sleep 600" | sed 's/namespace: shop/namespace: external-secrets/' | admin apply -f - >/dev/null
+admin wait -n external-secrets --for=condition=Ready pod/e2e-eso --timeout=120s >/dev/null
+from_eso() { admin exec -n external-secrets e2e-eso -- timeout 10 nc -w 5 "$1" "$2" </dev/null; }
+eso_blocked() { ! from_eso "$1" "$2"; }
+check "ESO's namespace can reach 1Password" retry 30 from_eso my.1password.com 443
+check "ESO's namespace cannot reach Alertmanager" eso_blocked alertmanager.monitoring.svc.cluster.local 9093
 
 echo "# alert path"
 pod e2e-crash "echo 'e2e last words'; exit 1" | admin apply -f - >/dev/null

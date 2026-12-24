@@ -29,8 +29,7 @@ flowchart LR
 ```
 
 Argo CD pulls from GitHub, so nothing outside the laptop needs access to the cluster. No credentials are stored here:
-both repos are public. The ops agent needs two tokens that you create by hand, see
-[gitops/ops-agent](gitops/ops-agent/README.md).
+both repos are public. The ops agent's two tokens come from [1Password](#secrets).
 
 ## Setup
 
@@ -54,12 +53,35 @@ add the port to the address. 19090 and 19093 are the ports the old Lab 002 clust
 
 `up` installs the cluster and Argo CD, nothing else. Argo CD then installs everything in `gitops/`; follow it with
 `./platform.sh status`. Run `up` again after a reboot. `stop` pauses the cluster, `down` deletes it, and everything in Git
-comes back with `up`. Logs, the Grafana password and the ops agent's tokens are not in Git, so `down` deletes them.
+comes back with `up`. Logs and the Grafana password are not in Git, so `down` deletes them.
+
+### Secrets
+
+External Secrets Operator (ESO) copies the ops agent's tokens from 1Password into the cluster. Git holds only the names of
+the vault and the items, in `gitops/ops-agent-secrets/`. ESO signs in with a 1Password service account that can read that
+one vault and nothing else.
+
+`up` puts the service account's token into the cluster. It reads the token with the 1Password CLI, so 1Password asks you to
+approve once per new cluster. The token is never written to a file on your machine.
+
+1. Install the [1Password CLI](https://www.1password.dev/cli/get-started) and turn on **Settings > Developer > Integrate
+   with 1Password CLI** in the app. In WSL, install the CLI on Windows: the script prefers `op.exe`, which can ask the
+   Windows app to unlock.
+2. The script reads `op://Personal/ai-lab-service-account/credential`. For another place, set `LOCAL_PLATFORM_OP_REF`.
+
+| When | Do |
+|---|---|
+| You change a token in 1Password | Nothing. The cluster has it within an hour. At once: `kubectl annotate externalsecret -n ops-agent --all force-sync=$(date +%s) --overwrite` |
+| The service account expires, or you replace it | Save the new token in the same item, then `./platform.sh token` |
+| `op` is missing or refuses | `up` goes on without it. Fix it and run `./platform.sh token`, or [create the two tokens by hand](gitops/ops-agent/README.md#without-1password) |
+
+Without the 1Password token the Argo CD app `ops-agent-secrets` is `Degraded`, and everything else works. If you created the
+tokens by hand before, ESO takes them over and replaces their values.
 
 ### Upgrade
 
 k3d cannot add a port to an existing cluster. A cluster from before Grafana was added has to be created again:
-`./platform.sh down`, `./platform.sh up`, then create the ops agent's [two tokens](gitops/ops-agent/README.md#setup) again.
+`./platform.sh down`, `./platform.sh up`, and `up` reads the ops agent's tokens from 1Password again.
 Until then everything else keeps working, the Argo CD app `grafana` stays `Progressing`, and you reach Grafana with
 `kubectl port-forward -n grafana svc/grafana 3000:80` at http://localhost:3000.
 
@@ -106,6 +128,9 @@ an `access.yaml` (the agent can read it).
 - **Workloads are boxed in:** restricted Pod Security, a memory and CPU quota, traffic only inside the namespace plus DNS.
 - **Logs are readable only through Grafana's login.** Loki accepts connections only from Alloy, Grafana and
   the query server of the ops agent, which is limited to `shop`. Alloy runs as root without capabilities, with a read-only view of the pod log folder, because those files belong to root.
+- **ESO sees one namespace.** It can read and write Secrets in `ops-agent` only, not in the rest of the cluster, and its
+  Argo CD project refuses a chart that asks for more. Whoever can read Secrets in `ops-agent` can read the whole 1Password
+  vault, so keep nothing else in that vault.
 - **The ops agent only reads:** pods, logs, events, services, config maps and deployments, only in namespaces that bind it.
   No Secrets, no exec. Logs and metrics over time come from [query-mcp](gitops/query-mcp/README.md).
 
@@ -125,4 +150,8 @@ agent ignores it, because it only handles the `shop-api` container. CI runs both
 - k3d config file: https://k3d.io/stable/usage/configfile/
 - Loki OTLP endpoint: https://grafana.com/docs/loki/latest/send-data/otel/
 - Traefik settings in k3s: https://docs.k3s.io/networking/networking-services
+- ESO with the 1Password SDK: https://external-secrets.io/latest/provider/1password-sdk/
+- ESO limited to one namespace: https://external-secrets.io/latest/guides/security-best-practices/
+- 1Password service accounts: https://www.1password.dev/service-accounts/get-started, their request limits:
+  https://www.1password.dev/service-accounts/rate-limits
 - Pod Security Standards: https://kubernetes.io/docs/concepts/security/pod-security-standards/

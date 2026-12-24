@@ -9,5 +9,7 @@ resources:
   - logs.yaml
   - grafana.yaml
   - query-mcp.yaml
+  - external-secrets.yaml
   - ops-agent.yaml
+  - ops-agent-secrets.yaml
   - ops-agent-test-app.yaml

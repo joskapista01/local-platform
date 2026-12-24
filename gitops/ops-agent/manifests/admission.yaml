@@ -1,4 +1,4 @@
-# Whoever can create Jobs here could mount both tokens. So the dispatcher may only start the run that is in Git.
+# Whoever can create Jobs here could mount every token. So the dispatcher may only start the run that is in Git.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata: {name: ops-agent-runs}
