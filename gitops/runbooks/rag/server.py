@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import psycopg
 
 from . import settings
-from .models import Embedder, Reranker
+from .models import Embedder
 from .search import Hit, Searcher
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -62,15 +62,15 @@ def render(hit: Hit) -> str:
 
 
 class Service:
-    def __init__(self, embed, rerank=None, dsn: str = settings.READER):
-        self.embed, self.rerank, self.dsn = embed, rerank, dsn
+    def __init__(self, embed, dsn: str = settings.READER):
+        self.embed, self.dsn = embed, dsn
 
     def run(self, name: str, arguments: dict) -> tuple[str, list[str]]:
         if name not in TOOLS:
             raise ToolError("unknown tool")
         args = validate(arguments, TOOLS[name]["inputSchema"])
         with psycopg.connect(self.dsn, connect_timeout=5) as connection:
-            searcher = Searcher(connection, self.embed, self.rerank)
+            searcher = Searcher(connection, self.embed)
             if name == "read_runbook":
                 hit = searcher.read(args["id"])
                 if not hit:
@@ -155,7 +155,6 @@ def handler(service: Service):
 
 
 if __name__ == "__main__":
-    reranker = settings.MODELS / "reranker"
-    service = Service(Embedder(settings.MODELS / "embedder"), Reranker(reranker) if reranker.exists() else None)
+    service = Service(Embedder(settings.MODELS / "embedder"))
     print("ready", flush=True)
     ThreadingHTTPServer(("", 8000), handler(service)).serve_forever()

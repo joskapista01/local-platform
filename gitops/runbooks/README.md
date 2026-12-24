@@ -50,9 +50,15 @@ right documents among the three that the agent gets. 12 of the questions avoid t
 | heading + title | BM25 only | 0.81 | 0.67 | **0.98** | 0.42 |
 | heading + title | vectors only | 0.90 | 0.69 | 0.89 | **0.92** |
 | **heading + title** | **hybrid** | **0.90** | **0.69** | 0.94 | 0.79 |
+| heading + title | hybrid + reranker | 0.91 | 0.92 | 0.94 | 0.83 |
 
 - **BM25 and vectors fail on different questions.** Hybrid is never the best at one kind, but has no weak side.
 - **Here it only ties with vectors alone.** With 20 documents a single question moves a number by 2 to 3 points, so do not read more into it.
+- **The reranker is measured, but not deployed.** A second model reads the question with each of the 20 best chunks and sorts
+  them again. It puts the right document first in 9 more questions and in none less. But the agent gets three documents, and
+  those stay nearly the same. The price is about 300 ms instead of 7 ms per search, and 400 MB more memory on top of about 200 MB.
+  Its score also cannot say "nothing fits": questions without an answer score as high as some with one. Worth another look
+  when documents are too long to return three.
 - The same person wrote documents and questions, which flatters every row. Add real questions from the audit log.
 
 CI fails if the deployed setup drops below 0.85 for recall@3 or 0.65 for the first place. That is a little under today's
@@ -83,12 +89,14 @@ The runbooks were written for the lab. Incidents with a link as `source` happene
 
 ## Tests
 
-`gitops/runbooks/tests/run.sh` starts a database in Docker, tests the limits, and prints the full table above.
+`gitops/runbooks/tests/run.sh` starts a database in Docker, tests the limits, and prints the full table above
+(`--rerank` adds the reranker, a download of 91 MB from Hugging Face).
 `tests/e2e.sh` checks login, network rules and row-level security in the cluster.
 
 ## Sources (checked 2026-12-24)
 
 - Chunk context, hybrid search and reranking: https://www.anthropic.com/engineering/contextual-retrieval
+- The reranker, ms-marco-MiniLM-L6-v2: https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2
 - pgvector: https://github.com/pgvector/pgvector
 - Peer authentication: https://www.postgresql.org/docs/18/auth-peer.html
 - Row-level security: https://www.postgresql.org/docs/18/ddl-rowsecurity.html

@@ -1,4 +1,4 @@
-"""The two local models: one turns text into a vector, the other scores a query and a text together. CPU only."""
+"""The local model that turns text into a vector. CPU only."""
 from pathlib import Path
 
 import numpy as np
@@ -42,14 +42,3 @@ class Embedder(Model):
         weights = mask[..., None].astype(np.float32)
         mean = (tokens * weights).sum(1) / weights.sum(1)
         return (mean / np.linalg.norm(mean, axis=1, keepdims=True)).tolist()
-
-
-class Reranker(Model):
-    """ms-marco-MiniLM-L6-v2, a cross-encoder: it reads query and text together. Slower, so only for a short list."""
-
-    def __init__(self, folder: Path):
-        super().__init__(folder, 512)
-
-    def __call__(self, query: str, texts: list[str]) -> list[float]:
-        scores, _ = self.run([(query, text) for text in texts])
-        return scores[:, 0].tolist()
