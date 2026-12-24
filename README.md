@@ -65,12 +65,13 @@ one vault and nothing else.
 approve once per new cluster. The token is never written to a file on your machine.
 
 1. Install the [1Password CLI](https://www.1password.dev/cli/get-started) and turn on **Settings > Developer > Integrate
-   with 1Password CLI** in the app. For WSL, install the CLI on Windows (`winget install 1password-cli`): the script prefers
-   `op.exe`, which can ask the Windows app to unlock. If WSL does not see the Windows PATH, link it once:
+   with 1Password CLI** in the app. For WSL, install the CLI on Windows (`winget install 1password-cli`), because
+   that one can ask the Windows app to unlock. If WSL does not see the Windows PATH, link it once. The script takes `op`
+   first, then `op.exe`, so either name works for the link:
 
    ```bash
    mkdir -p ~/.local/bin
-   ln -s "$(wslpath "$(/mnt/c/Windows/System32/where.exe op.exe | head -1 | tr -d '\r')")" ~/.local/bin/op.exe
+   ln -s "$(wslpath "$(/mnt/c/Windows/System32/where.exe op.exe | head -1 | tr -d '\r')")" ~/.local/bin/op
    ```
 
 2. The script reads `op://Personal/ai-lab-service-account/credential`. For another place, set `LOCAL_PLATFORM_OP_REF`.

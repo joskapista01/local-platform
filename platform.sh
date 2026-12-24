@@ -60,8 +60,8 @@ EOF
 # It goes from op to kubectl through pipes, never to disk, to the screen or into a process argument.
 store_token() {
   local op="" candidate token
-  # In WSL, the Windows CLI comes first, because it can ask the 1Password app to unlock.
-  for candidate in op.exe op; do
+  # In WSL, op or op.exe can be a link to the Windows CLI, which can ask the 1Password app to unlock.
+  for candidate in op op.exe; do
     if command -v "$candidate" >/dev/null; then op="$candidate"; break; fi
   done
   [[ $op ]] || { echo "the 1Password CLI (op) is not installed" >&2; return 1; }
