@@ -65,6 +65,7 @@ Settings are in `config/config.toml`. `max_runs_per_day = 0` pauses the agent, a
 pipeline without a model.
 `history_commits` sets how many commits to `apps/` the agent sees. It is 0 here, because in the lab the last commit is
 always the cause. The log and metric queries still reach back to earlier runs.
+`runbook_server` turns on the search in runbooks and past incidents. It is empty here, which means off.
 
 ## Guardrails
 
@@ -73,10 +74,11 @@ always the cause. The log and metric queries still reach back to earlier runs.
 | The model changes the cluster | Its identity can only get and list, only in namespaces that bind it. No Secrets, no exec. Checked before every run | `identity.yaml`, `opsagent/investigate.py` |
 | The model runs other commands | A hook allows single kubectl get, describe and logs calls, and edits under `apps/`. If the hook crashes, the call is refused | `opsagent/policy.py`, `opsagent/hook.py` |
 | The model queries other namespaces | The query server fixes the namespace to `shop`, caps range and size, and logs every query. The model has no network tools | [query-mcp](../query-mcp/README.md) |
+| The model reads other teams' documents, or changes one | Off by default. The search server's database role can only select, and only `shop` and `shared` | [runbooks](../runbooks/README.md) |
 | The model pushes code | The GitHub token is only in the second container, which checks the patch in a fresh clone first | `opsagent/publish.py` |
 | A harmful fix | Only container `resources` and `env` may change, compared in the rendered manifests. You review the rest | `opsagent/gate.py` |
 | The dispatcher starts something else | An admission policy accepts only the pod spec of the CronJob `run` in Git | `manifests/admission.yaml` |
-| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS, the API server, and in this cluster the telemetry collector and the query server | `manifests/network.yaml` |
+| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS, the API server, and in this cluster the telemetry collector, the query server and the runbook search | `manifests/network.yaml` |
 | Runaway cost | One run at a time, one per alert, 10 a day, 25 turns, none while a pull request for the alert is open | `config/config.toml` |
 
 **Known limits:**

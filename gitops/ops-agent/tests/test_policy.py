@@ -90,6 +90,9 @@ def work(tmp_path):
     ("WebFetch", "x", False),
     ("mcp__query__search_logs", "x", True),
     ("mcp__query__delete_logs", "x", False),
+    ("mcp__runbooks__search_runbooks", "x", True),
+    ("mcp__runbooks__read_runbook", "x", True),
+    ("mcp__runbooks__write_runbook", "x", False),
     ("mcp__other__search_logs", "x", False),
 ])
 def test_files(work, tool, path, ok):

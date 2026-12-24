@@ -1,0 +1,129 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: cache, namespace: runbooks}
+spec:
+  accessModes: [ReadWriteOnce] # one node, so the Job and the pod can both mount it
+  resources: {requests: {storage: 2Gi}}
+---
+# Downloads packages and models once. Every sync runs it again, which takes a second if nothing changed.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fetch
+  namespace: runbooks
+  annotations: {argocd.argoproj.io/hook: Sync, argocd.argoproj.io/hook-delete-policy: BeforeHookCreation}
+spec:
+  backoffLimit: 4
+  template:
+    metadata: {labels: {app: fetch}}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: fetch
+          image: python@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+          command: [python3, -m, rag.fetch]
+          workingDir: /app
+          env: [{name: PYTHONDONTWRITEBYTECODE, value: "1"}, {name: HOME, value: /tmp}]
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: code, mountPath: /app/rag}
+            - {name: cache, mountPath: /cache}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: code, configMap: {name: code}}
+        - {name: cache, persistentVolumeClaim: {claimName: cache}}
+        - {name: tmp, emptyDir: {}}
+---
+# Database, indexer and server share one pod and talk over a Unix socket. Each runs as its own user, and Postgres maps
+# that user to a role (db/pg_ident.conf). So the database has no password and no network port. Its data is rebuilt from
+# the documents at every start.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: runbooks, namespace: runbooks}
+spec:
+  selector: {matchLabels: {app: runbooks}}
+  template:
+    metadata: {labels: {app: runbooks}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: wait
+          image: &python python@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+          command: [python3, -m, rag.fetch, wait]
+          workingDir: /app
+          env: [{name: PYTHONDONTWRITEBYTECODE, value: "1"}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 64Mi}}
+          securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: code, mountPath: /app/rag}
+            - {name: cache, mountPath: /cache, readOnly: true}
+            - {name: current, mountPath: /run/rag}
+        - name: postgres
+          restartPolicy: Always # a sidecar: starts before the next init container and keeps running
+          image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+          args: [-c, listen_addresses=, -c, hba_file=/etc/rag/pg_hba.conf, -c, ident_file=/etc/rag/pg_ident.conf, -c, shared_buffers=32MB]
+          env:
+            - {name: PGDATA, value: /data/pg}
+            - {name: POSTGRES_HOST_AUTH_METHOD, value: trust} # the image insists on a choice. hba_file above replaces it
+          startupProbe: # process 1 is the real server; the one that runs init.sql is not
+            exec: {command: [sh, -c, 'test "$(head -n1 /data/pg/postmaster.pid)" = 1 && pg_isready -q']}
+            periodSeconds: 1
+            failureThreshold: 60
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          securityContext: {runAsUser: 999, runAsGroup: 999, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: db, mountPath: /etc/rag}
+            - {name: db, mountPath: /docker-entrypoint-initdb.d/init.sql, subPath: init.sql}
+            - {name: data, mountPath: /data}
+            - {name: socket, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+        - name: index
+          image: *python
+          command: [python3, -m, rag.index]
+          workingDir: /app
+          env: &env
+            - {name: PYTHONPATH, value: /run/rag/current/packages}
+            - {name: MODELS, value: /run/rag/current/models}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 768Mi}}
+          securityContext: {runAsUser: 34, runAsGroup: 34, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: &mounts
+            - {name: code, mountPath: /app/rag}
+            - {name: corpus, mountPath: /corpus}
+            - {name: cache, mountPath: /cache, readOnly: true}
+            - {name: current, mountPath: /run/rag, readOnly: true}
+            - {name: socket, mountPath: /var/run/postgresql}
+      containers:
+        - name: server
+          image: *python
+          command: [python3, -m, rag.server]
+          workingDir: /app
+          env: *env
+          ports: [{containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}}
+          resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 768Mi}}
+          securityContext: *restricted
+          volumeMounts: *mounts
+      volumes:
+        - {name: code, configMap: {name: code}}
+        - {name: corpus, configMap: {name: corpus}}
+        - {name: db, configMap: {name: db}}
+        - {name: cache, persistentVolumeClaim: {claimName: cache}}
+        - {name: current, emptyDir: {}}
+        - {name: data, emptyDir: {sizeLimit: 1Gi}}
+        - {name: socket, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: runbooks, namespace: runbooks}
+spec:
+  selector: {app: runbooks}
+  ports: [{port: 8000}]

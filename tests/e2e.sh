@@ -73,7 +73,7 @@ healthy() {
   # Without a 1Password token, as in CI, this app cannot be healthy.
   admin get secret onepassword-token -n ops-agent >/dev/null 2>&1 ||
     states="${states/ops-agent-secrets=Synced\/Degraded/ops-agent-secrets=Synced\/Healthy}"
-  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 13 ]]
+  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 14 ]]
 }
 check "every app is synced and healthy" retry 300 healthy
 
@@ -204,5 +204,23 @@ check "another namespace is refused for metrics" finds query_metrics '{"promql":
 check "cluster-wide series do not exist" nothing query_metrics '{"promql":"argocd_app_info or up"}'
 check "every query is in the audit log" retry 60 loki_has '{namespace="query-mcp"} |= "audit" |= "e2e last words"'
 check "app pod cannot use the query server" blocked query-mcp.query-mcp.svc.cluster.local 8000
+
+echo "# search in runbooks"
+search() { # <tool> <arguments> <text in the answer>
+  in_run wget -qO- --header "Content-Type: application/json" http://runbooks.runbooks:8000/mcp --post-data \
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | grep -F "$3"
+}
+in_server() { admin exec -n runbooks deployment/runbooks -c server -- "$@"; }
+as_role() { in_server python3 -c "import psycopg; psycopg.connect('host=/var/run/postgresql dbname=postgres user=$1')"; }
+not_as_role() { local why; ! why="$(as_role "$1" 2>&1)" && grep "Peer authentication failed" <<<"$why"; }
+no_way_out() { ! in_server python3 -c "import socket; socket.create_connection(('$1', $2), 5)"; }
+check "a run can search the runbooks" retry 60 search search_runbooks '{"query":"OOMKilled during the cache warm-up"}' "[rb-shop-api-memory]"
+check "a run cannot read documents of another team" search read_runbook '{"id":"rb-payments-memory"}' "no document with this id"
+check "the search server connects as reader" as_role reader
+for role in indexer postgres; do check "the search server cannot connect as $role" not_as_role "$role"; done
+check "the search server cannot reach the internet" no_way_out 1.1.1.1 443
+check "the search server cannot reach the API server" no_way_out kubernetes.default.svc.cluster.local 443
+check "every search is in the audit log" retry 60 loki_has '{namespace="runbooks"} |= "audit" |= "cache warm-up"'
+check "app pod cannot use the search server" blocked runbooks.runbooks.svc.cluster.local 8000
 
 exit "$failed"

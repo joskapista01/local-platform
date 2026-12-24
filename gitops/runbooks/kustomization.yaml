@@ -1,0 +1,44 @@
+# Search in runbooks and past incidents for the ops agent (RAG). See README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: runbooks
+resources:
+  - namespace.yaml
+  - runbooks.yaml
+configMapGenerator: # new content gets a new name, which restarts the pod and rebuilds the index
+  - name: code
+    files:
+      - rag/__init__.py
+      - rag/chunk.py
+      - rag/fetch.py
+      - rag/index.py
+      - rag/models.py
+      - rag/requirements.txt
+      - rag/schema.sql
+      - rag/search.py
+      - rag/server.py
+      - rag/settings.py
+  - name: db
+    files: [db/init.sql, db/pg_hba.conf, db/pg_ident.conf]
+  - name: corpus # a document that is not in this list is not searched; tests/ compares it with the folder
+    files:
+      - corpus/inc-2025-10-07-bigger-cache.md
+      - corpus/inc-2026-11-12-quota.md
+      - corpus/inc-2026-11-20-image.md
+      - corpus/inc-2026-12-24-argocd-retry.md
+      - corpus/inc-2026-12-24-cache-unit.md
+      - corpus/inc-2026-12-24-injection.md
+      - corpus/inc-2026-12-24-oom.md
+      - corpus/rb-argocd-sync.md
+      - corpus/rb-crashloop-triage.md
+      - corpus/rb-image-pull.md
+      - corpus/rb-missing-logs.md
+      - corpus/rb-network-policy.md
+      - corpus/rb-node-pressure.md
+      - corpus/rb-payments-memory.md
+      - corpus/rb-quota.md
+      - corpus/rb-shop-api-config.md
+      - corpus/rb-shop-api-memory.md
+      - corpus/rb-shop-api-probes.md
+      - corpus/rb-shop-api-rollback.md
+      - corpus/rb-shop-api-slow.md

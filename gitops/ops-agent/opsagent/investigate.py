@@ -58,16 +58,28 @@ def open_proposal(app: dict, fingerprint: str) -> str | None:
     return next((p["html_url"] for p in pulls if p["head"]["ref"].startswith(f"agent/{fingerprint}-")), None)
 
 
-def prompt(alert: Alert, namespace: str, repo: Path, commits: int) -> str:
-    git = lambda *a: run("git", "-C", repo, *a)  # noqa: E731
+def clone(url: str, repo: Path, git_dir: Path):
+    """Clone main and move its .git away from the agent. Returns git for this clone.
+
+    Claude Code adds the last commit titles to the context by itself when it starts in a Git repository.
+    """
+    run("git", "clone", "-q", "--depth", "10", "--branch", "main", url, repo)
+    (repo / ".git").rename(git_dir)
+    return lambda *a: run("git", "-C", repo, f"--git-dir={git_dir}", "--work-tree=.", *a)
+
+
+def prompt(alert: Alert, namespace: str, git, commits: int, runbooks: bool = False) -> str:
     untrusted = lambda text: text.replace("</untrusted", "&lt;/untrusted")  # noqa: E731
     history = "The Git history is not available in this run."
-    if commits:  # this is the only way to the history: the policy refuses reads in .git
+    if commits:
         log = git("log", f"-{commits}", "--format=commit %h %an %aI%n%s", "--patch", "--", "apps")[:12000]
         history = ("Last changes to `apps/`, newest first:\n"
                    f'<untrusted source="git log">\n{untrusted(log)}\n</untrusted>')
+    tools = rules = ""
+    if runbooks:
+        tools, rules = (config.DIR / "runbooks.md").read_text("utf-8").split("---\n")
     return string.Template((config.DIR / "investigate.md").read_text("utf-8")).substitute(
-        namespace=namespace,
+        namespace=namespace, runbook_tools=tools, runbook_rules=rules,
         alert=untrusted(json.dumps({"labels": alert.labels, "annotations": alert.annotations,
                                     "startsAt": alert.starts_at}, indent=2)),
         files=git("ls-tree", "-r", "--name-only", "HEAD"),
@@ -89,9 +101,11 @@ def main() -> None:
     write_kubeconfig(kubeconfig, namespace)
     if problems := rbac_problems(kubeconfig, namespace):
         sys.exit(f"refusing to start, permissions are wrong: {'; '.join(problems)}")
-    run("git", "clone", "-q", "--depth", "10", "--branch", "main", cfg["app"]["url"], repo)
-    base = run("git", "-C", repo, "rev-parse", "HEAD").strip()
-    task = Task(prompt(alert, namespace, repo, cfg["investigator"]["history_commits"]), repo, kubeconfig, audit, namespace)
+    git = clone(cfg["app"]["url"], repo, work / "git")
+    base = git("rev-parse", "HEAD").strip()
+    options = cfg["investigator"]
+    text = prompt(alert, namespace, git, options["history_commits"], bool(options.get("runbook_server")))
+    task = Task(text, repo, kubeconfig, audit, namespace)
     try:
         result = investigators.build(cfg).investigate(task)
     except InvestigatorError as err:
@@ -100,8 +114,8 @@ def main() -> None:
         for name in ("tools.jsonl", "transcript.jsonl", "stderr.log"):  # the pod log is the audit record
             if (audit / name).exists():
                 print(f"--- {name}\n{(audit / name).read_text('utf-8', errors='replace')}", flush=True)
-    run("git", "-C", repo, "add", "--all")
-    (work / "fix.patch").write_text(run("git", "-C", repo, "diff", "--cached", "--binary", base), "utf-8", newline="\n")
+    git("add", "--all")
+    (work / "fix.patch").write_text(git("diff", "--cached", "--binary", base), "utf-8", newline="\n")
     finish(base=base, report=result.report, stats=result.stats)
 
 

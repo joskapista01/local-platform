@@ -65,10 +65,9 @@ class ClaudeCode:
         return {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}}
 
     def mcp_servers(self) -> dict:
-        if not self.options.get("query_server"):
-            return {}
-        return {"query": {"type": "http", "url": self.options["query_server"],
-                          "headers": {"X-Run-Id": os.environ.get("RUN_ID", "unknown")}}}  # for the server's audit log
+        run_id = {"X-Run-Id": os.environ.get("RUN_ID", "unknown")}  # for the audit logs of the servers
+        urls = {"query": self.options.get("query_server"), "runbooks": self.options.get("runbook_server")}
+        return {name: {"type": "http", "url": url, "headers": run_id} for name, url in urls.items() if url}
 
     def investigate(self, task: Task) -> Result:
         env = self.environment(task.kubeconfig)

@@ -25,4 +25,4 @@ configMapGenerator: # new content gets a new name, which restarts the dispatcher
       - opsagent/shell.py
       - opsagent/tools.py
   - name: config
-    files: [config/config.toml, config/investigate.md]
+    files: [config/config.toml, config/investigate.md, config/runbooks.md]

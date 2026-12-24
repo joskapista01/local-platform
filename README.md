@@ -12,6 +12,7 @@ flowchart LR
     argo --> logs[logs: Alloy, Loki]
     argo --> grafana[Grafana]
     argo --> query[query-mcp]
+    argo --> runbooks[runbooks: search]
     argo --> shop[shop: the test app]
     argo --> agent[ops-agent: Claude Code]
     shop --> mon
@@ -19,6 +20,7 @@ flowchart LR
     agent -- read-only --> shop
     agent -- telemetry --> logs
     agent -- queries --> query
+    agent -. off by default .-> runbooks
     query -- shop only --> logs & mon
     logs --> grafana
     mon --> grafana
@@ -145,13 +147,14 @@ an `access.yaml` (the agent can read it).
   vault, so keep nothing else in that vault.
 - **The ops agent only reads:** pods, logs, events, services, config maps and deployments, only in namespaces that bind it.
   No Secrets, no exec. Logs and metrics over time come from [query-mcp](gitops/query-mcp/README.md).
+  Runbooks and past incidents come from [runbooks](gitops/runbooks/README.md), switched off by default.
 
 **Merging to `main` in this repo is cluster admin on your laptop's cluster.** Protect `main`. Also, anything on the
 laptop can open Prometheus and Alertmanager, which have no login.
 
 ## Tests
 
-`tests/static.sh` validates all manifests (needs shellcheck, kubeconform and pytest). `tests/e2e.sh` checks the guardrails and the
+`tests/static.sh` validates all manifests and tests the runbook search (needs shellcheck, kubeconform, pytest and Docker). `tests/e2e.sh` checks the guardrails and the
 alert and log paths on the running cluster; it adds short-lived pods to `shop`, and one of them raises a real alert. The ops
 agent ignores it, because it only handles the `shop-api` container. CI runs both on every PR, on a fresh cluster on a GitHub-hosted runner.
 
