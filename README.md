@@ -10,16 +10,19 @@ flowchart LR
   subgraph k3d["k3d cluster 'local'"]
     argo[Argo CD] --> mon[monitoring: Prometheus, Alertmanager]
     argo --> shop[shop: the test app]
+    argo --> agent[ops-agent: Claude Code]
     shop --> mon
+    mon -- alerts, polled --> agent
+    agent -- read-only --> shop
   end
+  agent -- fix as pull request --> app
   platform -- polled every minute --> argo
   app -- polled every minute --> argo
-  agent[Ops agent on the laptop] -- read-only --> shop
-  mon -- alerts, polled --> agent
 ```
 
 Argo CD pulls from GitHub, so nothing outside the laptop needs access to the cluster. No credentials are stored here:
-both repos are public.
+both repos are public. The ops agent needs two tokens that you create by hand, see
+[gitops/ops-agent](gitops/ops-agent/README.md).
 
 ## Setup
 
@@ -79,9 +82,9 @@ laptop can open Prometheus and Alertmanager, which have no login.
 
 ## Tests
 
-`tests/static.sh` validates all manifests (needs shellcheck and kubeconform). `tests/e2e.sh` checks the guardrails and the
-alert path on the running cluster; it adds short-lived pods to `shop`, and one of them raises a real alert, so stop the
-ops agent first. CI runs both on every PR, on a fresh cluster on a GitHub-hosted runner.
+`tests/static.sh` validates all manifests (needs shellcheck, kubeconform and pytest). `tests/e2e.sh` checks the guardrails and the
+alert path on the running cluster; it adds short-lived pods to `shop`, and one of them raises a real alert. The ops
+agent ignores it, because it only handles the `shop-api` container. CI runs both on every PR, on a fresh cluster on a GitHub-hosted runner.
 
 ## Sources (checked 2026-12-24)
 

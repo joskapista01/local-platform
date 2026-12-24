@@ -1,0 +1,46 @@
+"""Downloads Claude Code and kubectl into /tools, as published, and checks them against pinned checksums.
+
+To update: change version and sha256 together. For Claude Code, take the checksum of the npm tarball; for kubectl, the
+.sha256 file next to the binary.
+"""
+import hashlib
+import io
+import os
+import sys
+import tarfile
+import urllib.request
+from pathlib import Path
+
+CLAUDE = "2.1.358"
+KUBECTL = "v1.37.4"
+TOOLS = {
+    "claude": (f"https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-{CLAUDE}.tgz",
+               "2da49c7c61ec87f27789f9f2e0cbd40b39a1dffa156f10df74c3e674cd83368a", "package/claude"),
+    "kubectl": (f"https://dl.k8s.io/release/{KUBECTL}/bin/linux/amd64/kubectl",
+                "dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8", None),
+}
+
+
+def install(target: Path) -> None:
+    for name, (url, sha256, member) in TOOLS.items():
+        stamp = target / f"{name}.sha256"
+        if stamp.exists() and stamp.read_text() == sha256:
+            print(f"{name}: up to date")
+            continue
+        with urllib.request.urlopen(url, timeout=60) as response:
+            data = response.read()
+        if (actual := hashlib.sha256(data).hexdigest()) != sha256:
+            sys.exit(f"{name}: checksum is {actual}, expected {sha256}")
+        if member:
+            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                data = archive.extractfile(member).read()
+        new = target / f"{name}.new"
+        new.write_bytes(data)
+        new.chmod(0o755)
+        os.replace(new, target / name)  # a run that has the old file open keeps it
+        stamp.write_text(sha256)
+        print(f"{name}: installed {url}")
+
+
+if __name__ == "__main__":
+    install(Path("/tools"))

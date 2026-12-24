@@ -1,0 +1,77 @@
+# One run of the agent. Never runs on a schedule: the dispatcher copies it into a Job for each alert.
+# investigate holds the Claude token and read access to the cluster. publish holds the GitHub token. Neither has both.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: run, namespace: ops-agent}
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      completions: 1
+      parallelism: 1
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 90000 # 25 hours: the daily limit counts finished Jobs, and their logs are the audit record
+      template:
+        metadata: {labels: {app: ops-agent-run}}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: ops-agent
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+          initContainers:
+            - name: investigate
+              image: &image python@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+              command: [python3, -m, opsagent.investigate]
+              workingDir: /app
+              env:
+                - &alert {name: ALERT, valueFrom: {fieldRef: {fieldPath: "metadata.annotations['alert']"}}}
+                - &path {name: PATH, value: "/tools:/usr/local/bin:/usr/bin:/bin"}
+                - &config {name: OPS_AGENT_CONFIG, value: /app/config}
+                - &nobytecode {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+                - {name: HOME, value: /tmp}
+                - {name: CLAUDE_CODE_OAUTH_TOKEN, valueFrom: {secretKeyRef: {name: claude-token, key: token, optional: true}}}
+                - {name: ANTHROPIC_AUTH_TOKEN, valueFrom: {secretKeyRef: {name: gateway-key, key: token, optional: true}}}
+              resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
+              securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - &code {name: code, mountPath: /app/opsagent}
+                - &settings {name: config, mountPath: /app/config}
+                - &tools {name: tools, mountPath: /tools, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp, subPath: investigate}
+                - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+          containers:
+            - name: publish
+              image: *image
+              command: [python3, -m, opsagent.publish]
+              workingDir: /app
+              env:
+                - *alert
+                - *path
+                - *config
+                - *nobytecode
+                - {name: HOME, value: /tmp}
+                - {name: RUN_ID, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}
+                - {name: GITHUB_TOKEN, valueFrom: {secretKeyRef: {name: github-token, key: token}}}
+              resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+              securityContext: *restricted
+              volumeMounts:
+                - *code
+                - *settings
+                - *tools
+                - {name: work, mountPath: /work, readOnly: true}
+                - {name: tmp, mountPath: /tmp, subPath: publish}
+          volumes:
+            - {name: code, configMap: {name: code}}
+            - {name: config, configMap: {name: config}}
+            - {name: tools, persistentVolumeClaim: {claimName: tools, readOnly: true}}
+            - {name: work, emptyDir: {sizeLimit: 200Mi}}
+            - {name: tmp, emptyDir: {sizeLimit: 500Mi}}
+            - name: api
+              projected:
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 1800}
+                  - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}

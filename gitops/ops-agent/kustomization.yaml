@@ -1,3 +1,28 @@
+# The ops agent: starts Claude Code for an alert and proposes the fix as a pull request. See README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources: [identity.yaml]
+namespace: ops-agent
+resources:
+  - identity.yaml
+  - manifests/admission.yaml
+  - manifests/network.yaml
+  - manifests/dispatcher.yaml
+  - manifests/run.yaml
+configMapGenerator: # new content gets a new name, which restarts the dispatcher
+  - name: code
+    files:
+      - opsagent/__init__.py
+      - opsagent/alerts.py
+      - opsagent/config.py
+      - opsagent/dispatch.py
+      - opsagent/gate.py
+      - opsagent/hook.py
+      - opsagent/investigate.py
+      - opsagent/investigators.py
+      - opsagent/models.py
+      - opsagent/policy.py
+      - opsagent/publish.py
+      - opsagent/shell.py
+      - opsagent/tools.py
+  - name: config
+    files: [config/config.toml, config/investigate.md]

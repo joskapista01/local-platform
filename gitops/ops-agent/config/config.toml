@@ -1,0 +1,36 @@
+# Settings of the ops agent. Secrets are not here: they are Kubernetes Secrets, see the README.
+
+[app]
+repo = "joskapista01/ops-agent-test-app"
+url = "https://github.com/joskapista01/ops-agent-test-app.git"
+api = "https://api.github.com"
+namespace = "shop"
+
+[alerts]
+url = "http://alertmanager.monitoring:9093"
+poll_seconds = 10
+# Only alerts with these labels start a run. shop-api is the only container that a pull request in this repo can fix.
+match = { agent = "investigate", namespace = "shop", container = "shop-api" }
+
+[limits]                            # runs share your Claude plan limits with your own work
+max_runs_per_day = 10
+cooldown_minutes = 5                # per alert, even if it resolves and fires again
+
+[investigator]
+kind = "claude-code"                # "scripted": no model, tests the pipeline without using the plan
+model = "sonnet"
+max_turns = 25
+timeout_seconds = 600
+# "subscription": CLAUDE_CODE_OAUTH_TOKEN, sent straight to Anthropic.
+# "gateway": ANTHROPIC_AUTH_TOKEN holds a gateway key, sent to base_url. Needs a network rule for the gateway too.
+auth = "subscription"
+base_url = ""
+
+[gate]                              # checked by code after the agent stops, before anything is pushed
+max_files = 2
+max_changed_lines = 20
+# Fields of the rendered manifests a fix may change. Everything else becomes an escalation.
+allowed_fields = [
+  "Deployment/*/spec.template.spec.containers.*.resources.*",
+  "Deployment/*/spec.template.spec.containers.*.env.*",
+]

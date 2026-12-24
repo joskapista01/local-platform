@@ -1,0 +1,29 @@
+# Whoever can create Jobs here could mount both tokens. So the dispatcher may only start the run that is in Git.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: ops-agent-runs}
+spec:
+  failurePolicy: Fail
+  paramKind: {apiVersion: batch/v1, kind: CronJob}
+  matchConstraints:
+    resourceRules:
+      - {apiGroups: [batch], apiVersions: [v1], resources: [jobs], operations: [CREATE]}
+  matchConditions:
+    - name: from-the-dispatcher
+      expression: request.userInfo.username == 'system:serviceaccount:ops-agent:dispatcher'
+  validations:
+    - expression: object.spec.template.spec == params.spec.jobTemplate.spec.template.spec
+      message: The pod must be exactly the one in CronJob ops-agent/run.
+    - expression: >-
+        object.spec.backoffLimit == 0 && object.spec.parallelism == 1 && object.spec.completions == 1
+        && has(object.spec.activeDeadlineSeconds)
+        && object.spec.activeDeadlineSeconds <= params.spec.jobTemplate.spec.activeDeadlineSeconds
+      message: A run is one pod, one attempt, with the deadline of CronJob ops-agent/run.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: ops-agent-runs}
+spec:
+  policyName: ops-agent-runs
+  validationActions: [Deny]
+  paramRef: {name: run, namespace: ops-agent, parameterNotFoundAction: Deny}
