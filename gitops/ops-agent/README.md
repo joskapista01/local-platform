@@ -18,8 +18,8 @@ and kubectl are downloaded once, as published, and checked against the checksums
 
 ## Setup
 
-The agent needs two tokens. They are never in Git, and without them runs fail but everything else works. Create them
-once per cluster, after `./platform.sh up`; `./platform.sh down` deletes them.
+The agent needs two tokens. They are never in Git. External Secrets Operator copies them from 1Password, see
+[Secrets](../../README.md#secrets). Without them runs fail, but everything else works. Create them once:
 
 **1. Claude**, on your own subscription. `claude setup-token` prints a token that is valid for one year. Runs use the
 same plan limits as your own work.
@@ -27,6 +27,18 @@ same plan limits as your own work.
 **2. GitHub.** Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the repository
 `ops-agent-test-app` only, with **Contents** and **Pull requests** set to read and write, and nothing else. Without the
 Workflows permission, GitHub refuses pushes that change CI.
+
+Save both in the vault of the service account, in the field `credential`:
+
+| 1Password item | Secret in the cluster |
+|---|---|
+| `Claude Code token` | `claude-token` |
+| `Ops Agent GitHub Token` | `github-token` |
+
+The names are set in [ops-agent-secrets](../ops-agent-secrets/onepassword.yaml). To replace a token, change it in 1Password.
+`kubectl get externalsecret -n ops-agent` shows whether the last copy worked.
+
+### Without 1Password
 
 ```bash
 export KUBECONFIG=~/.kube/local-platform.yaml
@@ -36,7 +48,7 @@ for name in claude-token github-token; do
 done; unset t
 ```
 
-To replace a token, delete its Secret and run the loop for it again.
+To replace a token, delete its Secret and run the loop for it again. `./platform.sh down` deletes both.
 
 ## Use
 
@@ -67,6 +79,8 @@ pipeline without a model.
 
 **Known limits:**
 
+- The 1Password service account token is a Secret in this namespace too. No pod mounts it, and neither the model's identity
+  nor the dispatcher can read it.
 - Network rules work on addresses. If GitHub adds a range, runs fail until `manifests/network.yaml` has it. GitHub's
   ranges also cover other people's repositories.
 - Pod logs and metrics of `shop` go to Anthropic as model input, and the root cause ends up in a public pull request. Lab data only.

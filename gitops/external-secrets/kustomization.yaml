@@ -1,0 +1,5 @@
+# What the platform sets around External Secrets Operator. The operator itself is a chart, see gitops/apps/external-secrets.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
