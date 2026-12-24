@@ -39,6 +39,10 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: logs}}
           podSelector: {matchLabels: {app: alloy}}
       ports: [{port: 4318}]
+    - to: # log and metric queries for the namespace shop
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: query-mcp}}
+          podSelector: {matchLabels: {app: query-mcp}}
+      ports: [{port: 8000}]
     - to: # Anthropic
         - ipBlock: {cidr: 160.79.104.0/23}
         - ipBlock: {cidr: 153.61.224.0/22}

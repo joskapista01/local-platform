@@ -6,5 +6,16 @@ scrape_configs:
   - job_name: kube-state-metrics
     honor_labels: true
     static_configs: [{targets: ["kube-state-metrics:8080"]}]
+  - job_name: containers # memory, CPU and OOM kills per container, from the kubelet
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    authorization: {credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token}
+    tls_config: {ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+    kubernetes_sd_configs: [{role: node}]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: container_(memory_working_set_bytes|cpu_usage_seconds_total|cpu_cfs_throttled_seconds_total|oom_events_total|network_(receive|transmit)_bytes_total)
+        action: keep
+      - {regex: id|name|image, action: labeldrop}
   - job_name: argocd # sync and health state of every app
     static_configs: [{targets: ["argocd-metrics.argocd:8082"]}]

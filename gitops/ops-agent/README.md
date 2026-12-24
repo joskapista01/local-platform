@@ -58,17 +58,18 @@ pipeline without a model.
 |---|---|---|
 | The model changes the cluster | Its identity can only get and list, only in namespaces that bind it. No Secrets, no exec. Checked before every run | `identity.yaml`, `opsagent/investigate.py` |
 | The model runs other commands | A hook allows single kubectl get, describe and logs calls, and edits under `apps/`. If the hook crashes, the call is refused | `opsagent/policy.py`, `opsagent/hook.py` |
+| The model queries other namespaces | The query server fixes the namespace to `shop`, caps range and size, and logs every query. The model has no network tools | [query-mcp](../query-mcp/README.md) |
 | The model pushes code | The GitHub token is only in the second container, which checks the patch in a fresh clone first | `opsagent/publish.py` |
 | A harmful fix | Only container `resources` and `env` may change, compared in the rendered manifests. You review the rest | `opsagent/gate.py` |
 | The dispatcher starts something else | An admission policy accepts only the pod spec of the CronJob `run` in Git | `manifests/admission.yaml` |
-| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS, the API server and the telemetry collector in this cluster | `manifests/network.yaml` |
+| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS, the API server, and in this cluster the telemetry collector and the query server | `manifests/network.yaml` |
 | Runaway cost | One run at a time, one per alert, 10 a day, 25 turns, none while a pull request for the alert is open | `config/config.toml` |
 
 **Known limits:**
 
 - Network rules work on addresses. If GitHub adds a range, runs fail until `manifests/network.yaml` has it. GitHub's
   ranges also cover other people's repositories.
-- Pod logs of `shop` go to Anthropic as model input, and the root cause ends up in a public pull request. Lab data only.
+- Pod logs and metrics of `shop` go to Anthropic as model input, and the root cause ends up in a public pull request. Lab data only.
 - The audit record is the pod log. It is kept for 25 hours in the pod and for 7 days in Loki.
 - x86-64 only.
 

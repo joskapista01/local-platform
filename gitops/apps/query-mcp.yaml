@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: query-mcp
+  namespace: argocd
+  labels: {source: local-platform}
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/joskapista01/local-platform
+    targetRevision: main
+    path: gitops/query-mcp
+  destination: {server: https://kubernetes.default.svc, namespace: query-mcp}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]
