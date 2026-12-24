@@ -20,6 +20,7 @@ jobs:
           curl -fsSLo /tmp/kubeconform.tgz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
           echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  /tmp/kubeconform.tgz" | sha256sum -c
           sudo tar xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
+      - run: pip install --break-system-packages pytest==9.1.1
       - run: tests/static.sh
   cluster:
     # The same script you run on the laptop, on a throwaway cluster that follows this branch.

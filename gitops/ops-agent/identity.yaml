@@ -1,8 +1,16 @@
-# The ops agent's identity. The agent runs outside the cluster and gets a short-lived token.
+# The ops agent's identity, used by the kubectl that the model runs.
 # On its own the identity can read nothing. A project gives it access with a RoleBinding in its own namespace.
 apiVersion: v1
 kind: Namespace
-metadata: {name: ops-agent}
+metadata:
+  name: ops-agent
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: quota, namespace: ops-agent}
+spec:
+  hard: {pods: "15", requests.cpu: "1", requests.memory: 2Gi, limits.memory: 4Gi}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -23,3 +31,23 @@ rules:
   - apiGroups: [apps]
     resources: [deployments, replicasets]
     verbs: [get, list]
+---
+# dispatcher: starts runs. What a run may look like is fixed in manifests/admission.yaml.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: dispatcher, namespace: ops-agent}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: dispatcher, namespace: ops-agent}
+rules:
+  - {apiGroups: [batch], resources: [jobs], verbs: [create, list]}
+  - {apiGroups: [batch], resources: [cronjobs], resourceNames: [run], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: dispatcher, namespace: ops-agent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dispatcher}
+subjects:
+  - {kind: ServiceAccount, name: dispatcher, namespace: ops-agent}

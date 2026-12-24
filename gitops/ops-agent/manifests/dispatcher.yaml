@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: tools, namespace: ops-agent}
+spec:
+  accessModes: [ReadWriteOnce] # one node, so every pod can mount it
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dispatcher, namespace: ops-agent}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: dispatcher}}
+  template:
+    metadata: {labels: {app: dispatcher}}
+    spec:
+      serviceAccountName: dispatcher
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: tools
+          image: &image python@sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de
+          command: [python3, -m, opsagent.tools]
+          workingDir: /app
+          env: [{name: PYTHONDONTWRITEBYTECODE, value: "1"}]
+          resources: {requests: {cpu: 10m, memory: 64Mi}, limits: {memory: 768Mi}}
+          securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: code, mountPath: /app/opsagent}
+            - {name: tools, mountPath: /tools}
+      containers:
+        - name: dispatcher
+          image: *image
+          command: [python3, -m, opsagent.dispatch]
+          workingDir: /app
+          env:
+            - {name: PATH, value: "/tools:/usr/local/bin:/usr/bin:/bin"}
+            - {name: OPS_AGENT_CONFIG, value: /app/config}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: HOME, value: /tmp}
+          resources: {requests: {cpu: 10m, memory: 64Mi}, limits: {memory: 256Mi}}
+          securityContext: *restricted
+          volumeMounts:
+            - {name: code, mountPath: /app/opsagent}
+            - {name: config, mountPath: /app/config}
+            - {name: tools, mountPath: /tools, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        - {name: code, configMap: {name: code}}
+        - {name: config, configMap: {name: config}}
+        - {name: tools, persistentVolumeClaim: {claimName: tools}}
+        - {name: tmp, emptyDir: {}}
+        - name: api
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+              - downwardAPI: {items: [{path: namespace, fieldRef: {fieldPath: metadata.namespace}}]}

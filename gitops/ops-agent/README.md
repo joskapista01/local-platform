@@ -1,0 +1,89 @@
+# ops-agent
+
+An alert starts Claude Code with read-only access to the app's namespace. It finds the cause and proposes a manifest fix
+as a pull request in [ops-agent-test-app](https://github.com/joskapista01/ops-agent-test-app). You merge, Argo CD deploys.
+
+```mermaid
+flowchart LR
+  am[Alertmanager] -- polled --> d[dispatcher]
+  d -- one Job per alert --> i
+  subgraph job[Job, copied from CronJob run]
+    i["investigate: Claude Code<br/>Claude token, read access"] -- patch and report --> p["publish: gate, then push<br/>GitHub token"]
+  end
+  p --> pr[Pull request]
+```
+
+There is no image to build. The code in `opsagent/` is mounted from a ConfigMap into the stock Python image. Claude Code
+and kubectl are downloaded once, as published, and checked against the checksums in `opsagent/tools.py`.
+
+## Setup
+
+The agent needs two tokens. They are never in Git, and without them runs fail but everything else works. Create them
+once per cluster, after `./platform.sh up`; `./platform.sh down` deletes them.
+
+**1. Claude**, on your own subscription. `claude setup-token` prints a token that is valid for one year. Runs use the
+same plan limits as your own work.
+
+**2. GitHub.** Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the repository
+`ops-agent-test-app` only, with **Contents** and **Pull requests** set to read and write, and nothing else. Without the
+Workflows permission, GitHub refuses pushes that change CI.
+
+```bash
+export KUBECONFIG=~/.kube/local-platform.yaml
+for name in claude-token github-token; do
+  read -rsp "$name: " t; echo
+  kubectl create secret generic $name -n ops-agent --from-file=token=<(printf %s "$t")
+done; unset t
+```
+
+To replace a token, delete its Secret and run the loop for it again.
+
+## Use
+
+```bash
+kubectl logs -n ops-agent deploy/dispatcher -f          # alerts, and why one was skipped
+kubectl get jobs -n ops-agent                           # runs of the last 25 hours
+kubectl logs -n ops-agent job/<run> -c publish          # the outcome: proposed, escalated, skipped or failed
+kubectl logs -n ops-agent job/<run> -c investigate      # every tool call and the transcript
+```
+
+An escalation is only in the log so far, nothing notifies you. To break the app on purpose, use lab 002 in ai-stack.
+Settings are in `config/config.toml`. `max_runs_per_day = 0` pauses the agent, and `kind = "scripted"` tests the
+pipeline without a model.
+
+## Guardrails
+
+| Risk | Control | Where |
+|---|---|---|
+| The model changes the cluster | Its identity can only get and list, only in namespaces that bind it. No Secrets, no exec. Checked before every run | `identity.yaml`, `opsagent/investigate.py` |
+| The model runs other commands | A hook allows single kubectl get, describe and logs calls, and edits under `apps/`. If the hook crashes, the call is refused | `opsagent/policy.py`, `opsagent/hook.py` |
+| The model pushes code | The GitHub token is only in the second container, which checks the patch in a fresh clone first | `opsagent/publish.py` |
+| A harmful fix | Only container `resources` and `env` may change, compared in the rendered manifests. You review the rest | `opsagent/gate.py` |
+| The dispatcher starts something else | An admission policy accepts only the pod spec of the CronJob `run` in Git | `manifests/admission.yaml` |
+| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS and the API server | `manifests/network.yaml` |
+| Runaway cost | One run at a time, one per alert, 10 a day, 25 turns, none while a pull request for the alert is open | `config/config.toml` |
+
+**Known limits:**
+
+- Network rules work on addresses. If GitHub adds a range, runs fail until `manifests/network.yaml` has it. GitHub's
+  ranges also cover other people's repositories.
+- Pod logs of `shop` go to Anthropic as model input, and the root cause ends up in a public pull request. Lab data only.
+- The audit record is the pod log, kept for 25 hours.
+- x86-64 only.
+
+## Model access
+
+`auth = "subscription"` sends your token straight to Anthropic, from the unmodified CLI. With API keys, use
+`auth = "gateway"`: put a gateway key in a Secret `gateway-key` (key `token`), set `base_url`, and allow the gateway in
+`manifests/network.yaml`. The code never sends the subscription token to a gateway.
+
+## Tests
+
+`python3 -m pytest gitops/ops-agent` needs pytest, kubectl and git, but no cluster.
+
+## Sources (checked 2026-12-24)
+
+- Long-lived token: https://code.claude.com/docs/en/authentication
+- Subscription sign-in is for your own use of the unmodified CLI: https://code.claude.com/docs/en/legal-and-compliance
+- Hosts Claude Code needs: https://code.claude.com/docs/en/network-config
+- Anthropic addresses: https://platform.claude.com/docs/en/api/ip-addresses, GitHub addresses: https://api.github.com/meta
