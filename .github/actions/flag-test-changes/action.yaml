@@ -1,0 +1,15 @@
+name: Flag test and CI changes
+description: Labels and comments on a pull request that changes tests or CI, and fails until its description explains each file.
+inputs:
+  paths:
+    description: Extra patterns to cover, one per line. `*` also matches `/`.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 -I "$GITHUB_ACTION_PATH/flag.py"
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+        EXTRA_PATHS: ${{ inputs.paths }}

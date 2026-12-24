@@ -1,0 +1,17 @@
+name: flag-test-changes
+on:
+  # Runs the version on main with a token that can comment, so a pull request cannot change or skip its own check.
+  # Never check out or run code from the pull request in this workflow.
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+permissions:
+  pull-requests: write
+concurrency:
+  group: flag-test-changes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  tests-and-ci-explained:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: joskapista01/local-platform/.github/actions/flag-test-changes@main
