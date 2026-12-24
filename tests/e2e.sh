@@ -21,6 +21,7 @@ check() { # <description> <command>...
 }
 cleanup() {
   admin delete pod e2e-crash e2e-net -n shop --ignore-not-found --wait=false >/dev/null || true
+  admin delete pod e2e-run -n ops-agent --ignore-not-found --wait=false >/dev/null || true
   admin delete application e2e-rogue e2e-default -n argocd --ignore-not-found --wait=false >/dev/null || true
   rm -rf "$tmp"
 }
@@ -67,7 +68,7 @@ healthy() {
   local states
   states="$(admin get applications -n argocd -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}')"
   echo "$states"
-  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 6 ]]
+  ! grep -qv '=Synced/Healthy$' <<<"$states" && [[ $(wc -l <<<"$states") -ge 9 ]]
 }
 check "every app is synced and healthy" retry 300 healthy
 
@@ -118,10 +119,41 @@ check "app project cannot use another repo or namespace" retry 60 rejected e2e-r
 check "default project cannot deploy anything" retry 60 rejected e2e-default
 
 echo "# alert path"
-pod e2e-crash "exit 1" | admin apply -f - >/dev/null
+pod e2e-crash "echo 'e2e last words'; exit 1" | admin apply -f - >/dev/null
 alerting() {
   curl -fsS 'http://127.0.0.1:19093/api/v2/alerts?filter=agent=investigate' | grep -q '"container":"e2e-crash"'
 }
 check "crash loop in shop reaches Alertmanager" retry 180 alerting
+
+echo "# logs and Grafana"
+login="admin:$(admin exec -n grafana deployment/grafana -c grafana -- cat /var/lib/grafana/admin-password)"
+grafana() { curl -fsS -u "$login" "http://grafana.localhost$1" "${@:2}"; }
+loki_has() { # <LogQL>
+  grafana /api/datasources/proxy/uid/loki/loki/api/v1/query_range -G --data-urlencode "query=$1" | grep '"values"'
+}
+needs_login() { [[ $(curl -s -o /dev/null -w '%{http_code}' http://grafana.localhost/api/search) == 401 ]]; }
+argocd_state() { curl -fsS 'http://127.0.0.1:19090/api/v1/query?query=argocd_app_info' | grep '"name":"grafana"'; }
+check "Grafana answers at grafana.localhost" retry 60 grafana /api/dashboards/uid/ops-agent-test-app
+check "Grafana needs a login" needs_login
+for source in prometheus loki; do check "Grafana reaches $source" grafana "/api/datasources/uid/$source/health"; done
+check "Prometheus knows the state of the Argo CD apps" retry 60 argocd_state
+check "log of a crashed pod reaches Loki" retry 60 loki_has '{namespace="shop", pod="e2e-crash"} |= "e2e last words"'
+check "events reach Loki" retry 60 loki_has '{source="event"} |= "e2e-crash"'
+check "app pod cannot reach Loki" blocked loki.logs.svc.cluster.local 3100
+check "app pod cannot send telemetry" blocked alloy.logs.svc.cluster.local 4318
+# A pod with the label of a run, so the network policies of real runs apply.
+event='{"resourceLogs":[{"resource":{"attributes":[{"key":"k8s.job.name","value":{"stringValue":"e2e-run"}}]},
+  "scopeLogs":[{"logRecords":[{"body":{"stringValue":"e2e"},
+  "attributes":[{"key":"user.email","value":{"stringValue":"e2e@example.com"}}]}]}]}]}'
+pod e2e-run "sleep 600" | sed 's/namespace: shop/namespace: ops-agent, labels: {app: ops-agent-run}/' | admin apply -f - >/dev/null
+admin wait -n ops-agent --for=condition=Ready pod/e2e-run --timeout=120s >/dev/null
+in_run() { admin exec -n ops-agent e2e-run -- timeout 5 "$@"; }
+send() { in_run wget -qO- --header "Content-Type: application/json" --post-data "$event" http://alloy.logs:4318/v1/logs; }
+check "a run can send telemetry" retry 30 send
+check "telemetry reaches Loki" retry 60 loki_has '{k8s_job_name="e2e-run"}'
+anonymous() { ! loki_has '{k8s_job_name="e2e-run"} | user_email != ""'; }
+check "telemetry is stored without the user's address" anonymous
+run_blocked() { ! in_run nc -w 3 "$1" "$2" </dev/null; }
+check "a run cannot reach Loki directly" run_blocked loki.logs.svc.cluster.local 3100
 
 exit "$failed"

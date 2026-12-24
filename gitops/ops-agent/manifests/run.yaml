@@ -30,6 +30,7 @@ spec:
                 - &alert {name: ALERT, valueFrom: {fieldRef: {fieldPath: "metadata.annotations['alert']"}}}
                 - &path {name: PATH, value: "/tools:/usr/local/bin:/usr/bin:/bin"}
                 - &config {name: OPS_AGENT_CONFIG, value: /app/config}
+                - &run-id {name: RUN_ID, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}
                 - &nobytecode {name: PYTHONDONTWRITEBYTECODE, value: "1"}
                 - {name: HOME, value: /tmp}
                 - {name: CLAUDE_CODE_OAUTH_TOKEN, valueFrom: {secretKeyRef: {name: claude-token, key: token, optional: true}}}
@@ -54,7 +55,7 @@ spec:
                 - *config
                 - *nobytecode
                 - {name: HOME, value: /tmp}
-                - {name: RUN_ID, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}
+                - *run-id
                 - {name: GITHUB_TOKEN, valueFrom: {secretKeyRef: {name: github-token, key: token}}}
               resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
               securityContext: *restricted

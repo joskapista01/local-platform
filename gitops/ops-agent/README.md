@@ -47,6 +47,7 @@ kubectl logs -n ops-agent job/<run> -c publish          # the outcome: proposed,
 kubectl logs -n ops-agent job/<run> -c investigate      # every tool call and the transcript
 ```
 
+Grafana shows the same for the last 7 days, with a link to each pull request: http://grafana.localhost.
 An escalation is only in the log so far, nothing notifies you. To break the app on purpose, use lab 002 in ai-stack.
 Settings are in `config/config.toml`. `max_runs_per_day = 0` pauses the agent, and `kind = "scripted"` tests the
 pipeline without a model.
@@ -60,7 +61,7 @@ pipeline without a model.
 | The model pushes code | The GitHub token is only in the second container, which checks the patch in a fresh clone first | `opsagent/publish.py` |
 | A harmful fix | Only container `resources` and `env` may change, compared in the rendered manifests. You review the rest | `opsagent/gate.py` |
 | The dispatcher starts something else | An admission policy accepts only the pod spec of the CronJob `run` in Git | `manifests/admission.yaml` |
-| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS and the API server | `manifests/network.yaml` |
+| Data leaves the cluster | Runs reach only Anthropic, GitHub, DNS, the API server and the telemetry collector in this cluster | `manifests/network.yaml` |
 | Runaway cost | One run at a time, one per alert, 10 a day, 25 turns, none while a pull request for the alert is open | `config/config.toml` |
 
 **Known limits:**
@@ -68,7 +69,7 @@ pipeline without a model.
 - Network rules work on addresses. If GitHub adds a range, runs fail until `manifests/network.yaml` has it. GitHub's
   ranges also cover other people's repositories.
 - Pod logs of `shop` go to Anthropic as model input, and the root cause ends up in a public pull request. Lab data only.
-- The audit record is the pod log, kept for 25 hours.
+- The audit record is the pod log. It is kept for 25 hours in the pod and for 7 days in Loki.
 - x86-64 only.
 
 ## Model access
@@ -76,6 +77,13 @@ pipeline without a model.
 `auth = "subscription"` sends your token straight to Anthropic, from the unmodified CLI. With API keys, use
 `auth = "gateway"`: put a gateway key in a Secret `gateway-key` (key `token`), set `base_url`, and allow the gateway in
 `manifests/network.yaml`. The code never sends the subscription token to a gateway.
+
+## Telemetry
+
+Claude Code sends one OpenTelemetry event per model request, tool call and permission decision to Alloy, with tokens, cost,
+duration and success, but no prompts, answers, commands or output. The run's own pod log does hold the transcript, and
+Loki stores it like every pod log. If the collector is down, the run goes on without telemetry.
+`telemetry = ""` in `config/config.toml` turns it off.
 
 ## Tests
 
@@ -86,4 +94,5 @@ pipeline without a model.
 - Long-lived token: https://code.claude.com/docs/en/authentication
 - Subscription sign-in is for your own use of the unmodified CLI: https://code.claude.com/docs/en/legal-and-compliance
 - Hosts Claude Code needs: https://code.claude.com/docs/en/network-config
+- Telemetry: https://code.claude.com/docs/en/monitoring-usage
 - Anthropic addresses: https://platform.claude.com/docs/en/api/ip-addresses, GitHub addresses: https://api.github.com/meta

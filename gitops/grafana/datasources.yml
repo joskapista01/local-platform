@@ -1,0 +1,10 @@
+apiVersion: 1
+datasources:
+  - {name: Prometheus, uid: prometheus, type: prometheus, access: proxy, url: "http://prometheus.monitoring:9090", isDefault: true}
+  - {name: Loki, uid: loki, type: loki, access: proxy, url: "http://loki.logs:3100"}
+  - name: Alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager.monitoring:9093
+    jsonData: {implementation: prometheus}

@@ -1,0 +1,86 @@
+// Pod logs, read from the node's files. Reading them through the API server needs fewer rights, but it lost half the
+// restarts of a crash-looping container. The kubelet deletes the file of a dead container within seconds, so look
+// often, and take the labels from the path instead of waiting for the API server to report the pod.
+local.file_match "pods" {
+	path_targets = [{__path__ = "/var/log/pods/*/*/*.log"}]
+	sync_period  = "1s"
+}
+
+loki.source.file "pods" {
+	targets    = local.file_match.pods.targets
+	forward_to = [loki.process.pods.receiver]
+}
+
+loki.process "pods" {
+	forward_to = [loki.write.loki.receiver]
+
+	stage.cri { }
+
+	stage.regex {
+		source     = "filename"
+		expression = "^/var/log/pods/(?P<namespace>[^_/]+)_(?P<pod>[^_/]+)_[^/]+/(?P<container>[^/]+)/"
+
+		labels_from_groups = true
+	}
+
+	stage.label_drop {
+		values = ["filename"]
+	}
+
+	stage.static_labels {
+		values = {source = "pod"}
+	}
+}
+
+// Kubernetes events: OOM kills, failed probes, image pull errors, missing Secrets.
+loki.source.kubernetes_events "cluster" {
+	log_format = "json"
+	forward_to = [loki.process.events.receiver]
+}
+
+loki.process "events" {
+	forward_to = [loki.write.loki.receiver]
+
+	stage.label_drop {
+		values = ["instance", "job"]
+	}
+
+	stage.static_labels {
+		values = {source = "event"}
+	}
+}
+
+loki.write "loki" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}
+
+// Claude Code's own telemetry, one record per model request and tool call.
+otelcol.receiver.otlp "agent" {
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		logs = [otelcol.processor.attributes.agent.input]
+	}
+}
+
+// Who is signed in is not needed here.
+otelcol.processor.attributes "agent" {
+	action {
+		pattern = "^(user|organization)\\..*"
+		action  = "delete"
+	}
+
+	output {
+		logs = [otelcol.exporter.otlphttp.loki.input]
+	}
+}
+
+otelcol.exporter.otlphttp "loki" {
+	client {
+		endpoint = "http://loki:3100/otlp"
+	}
+}

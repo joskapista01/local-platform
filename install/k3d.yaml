@@ -7,6 +7,7 @@ agents: 0
 image: rancher/k3s:v1.37.4-k3s1
 kubeAPI: {hostIP: 127.0.0.1, hostPort: "6550"}
 ports:
+  - {port: "127.0.0.1:80:30880", nodeFilters: ["server:0:direct"]} # Traefik, for http://<app>.localhost
   - {port: "127.0.0.1:18080:30080", nodeFilters: ["server:0:direct"]} # Argo CD
   - {port: "127.0.0.1:19090:30090", nodeFilters: ["server:0:direct"]} # Prometheus
   - {port: "127.0.0.1:19093:30093", nodeFilters: ["server:0:direct"]} # Alertmanager
@@ -17,7 +18,7 @@ options:
     disableLoadbalancer: true
   k3s:
     extraArgs:
-      - {arg: "--disable=traefik,gateway-api-crd,servicelb", nodeFilters: ["server:0"]}
+      - {arg: "--disable=gateway-api-crd,servicelb", nodeFilters: ["server:0"]}
   kubeconfig: # platform.sh writes its own file; ~/.kube/config stays untouched
     updateDefaultKubeconfig: false
     switchCurrentContext: false

@@ -17,6 +17,7 @@ Usage: ./platform.sh <command>
                                   --revision tries a branch of this repo before you merge it
   status                          Argo CD applications and pods that are not running
   argocd                          address and admin password of the Argo CD UI
+  grafana                         address and admin password of Grafana
   stop                            stop the cluster, keep its data
   down                            delete the cluster
 
@@ -67,6 +68,8 @@ up() {
 
   if exists; then
     k3d cluster start "$CLUSTER"
+    [[ $(docker port "k3d-$CLUSTER-server-0" 30880 2>/dev/null) ]] ||
+      echo "note: this cluster is older than http://grafana.localhost and does not publish it. See Upgrade in README.md."
   else
     local args=(--config install/k3d.yaml)
     # The kubelet refuses cgroup v1 by default. Docker Desktop on WSL 2 normally has v2.
@@ -104,12 +107,18 @@ argocd() {
   echo "password: $(kc get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d)"
 }
 
+grafana() {
+  echo "http://grafana.localhost  user: admin"
+  echo "password: $(kc exec -n grafana deployment/grafana -c grafana -- cat /var/lib/grafana/admin-password)"
+}
+
 command="${1:-help}"
 shift || true
 case "$command" in
   up) up "$@" ;;
   status) status ;;
   argocd) argocd ;;
+  grafana) grafana ;;
   stop) k3d cluster stop "$CLUSTER" ;;
   down)
     k3d cluster delete "$CLUSTER"

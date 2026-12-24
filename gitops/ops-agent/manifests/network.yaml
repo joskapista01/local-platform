@@ -35,6 +35,10 @@ spec:
   podSelector: {matchLabels: {app: ops-agent-run}}
   policyTypes: [Egress]
   egress:
+    - to: # Claude Code's telemetry, to the collector in this cluster
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: logs}}
+          podSelector: {matchLabels: {app: alloy}}
+      ports: [{port: 4318}]
     - to: # Anthropic
         - ipBlock: {cidr: 160.79.104.0/23}
         - ipBlock: {cidr: 153.61.224.0/22}

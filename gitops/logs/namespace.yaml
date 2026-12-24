@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logs
+  labels: {pod-security.kubernetes.io/enforce: privileged} # Alloy mounts the node's log folder, read-only
+---
+# Loki has no login. Only Alloy may write, and only Grafana may read.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: loki, namespace: logs}
+spec:
+  podSelector: {matchLabels: {app: loki}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: alloy}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: grafana}}
+          podSelector: {matchLabels: {app: grafana}}
+      ports: [{port: 3100}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: alloy, namespace: logs}
+spec:
+  podSelector: {matchLabels: {app: alloy}}
+  policyTypes: [Ingress, Egress]
+  ingress: # telemetry of the ops agent's runs
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ops-agent}}
+          podSelector: {matchLabels: {app: ops-agent-run}}
+      ports: [{port: 4318}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: loki}}}]
+      ports: [{port: 3100}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{ipBlock: {cidr: 172.16.0.0/12}}] # the API server, on the node's Docker network
+      ports: [{port: 6443}]

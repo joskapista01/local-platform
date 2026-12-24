@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: grafana, namespace: grafana}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: grafana}
+spec:
+  strategy: {type: Recreate} # two pods must not share the database
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 472, runAsGroup: 472, fsGroup: 472, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: admin-password # generated once and kept on the volume, so it is in no repo and in no Secret
+          image: &image grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+          command: [sh, -c, "umask 077; cd /var/lib/grafana; [ -s admin-password ] || head -c 18 /dev/urandom | base64 >admin-password"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}
+          securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /var/lib/grafana}]
+      containers:
+        - name: grafana # the slim image has no Prometheus and Loki plugins
+          image: *image
+          env:
+            - {name: GF_SERVER_ROOT_URL, value: "http://grafana.localhost/"}
+            - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /var/lib/grafana/admin-password}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /etc/grafana/dashboards/ops-agent-test-app.json}
+            # Nothing is downloaded or reported at start, so it also starts offline.
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - {name: GF_NEWS_NEWS_FEED_ENABLED, value: "false"}
+            - {name: GF_LOG_LEVEL, value: warn}
+          ports: [{containerPort: 3000}]
+          readinessProbe: {httpGet: {path: /api/health, port: 3000}}
+          resources: {requests: {cpu: 50m, memory: 192Mi}, limits: {memory: 1Gi}}
+          securityContext: *restricted
+          volumeMounts:
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasources.yml, subPath: datasources.yml}
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml, subPath: dashboards.yml}
+            - {name: dashboards, mountPath: /etc/grafana/dashboards}
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: provisioning, configMap: {name: provisioning}}
+        - {name: dashboards, configMap: {name: dashboards}}
+        - {name: data, persistentVolumeClaim: {claimName: grafana}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: grafana}
+spec:
+  selector: {app: grafana}
+  ports: [{port: 80, targetPort: 3000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: grafana, namespace: grafana}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: grafana.localhost
+      http:
+        paths: [{path: /, pathType: Prefix, backend: {service: {name: grafana, port: {number: 80}}}}]

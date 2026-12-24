@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: alloy, namespace: logs}
+---
+# For the events. The logs come from the node's files.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: alloy}
+rules:
+  - {apiGroups: [""], resources: [events], verbs: [get, list, watch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: alloy}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: alloy}
+subjects:
+  - {kind: ServiceAccount, name: alloy, namespace: logs}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alloy, namespace: logs}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: alloy}}
+  template:
+    metadata: {labels: {app: alloy}}
+    spec:
+      serviceAccountName: alloy
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+          args: [run, /etc/alloy/config.alloy, --storage.path=/data, --server.http.listen-addr=0.0.0.0:12345, --disable-reporting]
+          ports: [{containerPort: 4318}, {containerPort: 12345}]
+          readinessProbe: {httpGet: {path: /-/ready, port: 12345}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+          # Root, because the log files belong to root. Without capabilities, and with a read-only view of that one folder.
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsUser: 0, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alloy}
+            - {name: data, mountPath: /data}
+            - {name: pod-logs, mountPath: /var/log/pods, readOnly: true}
+      volumes:
+        - {name: config, configMap: {name: alloy}}
+        - {name: data, emptyDir: {}}
+        - {name: pod-logs, hostPath: {path: /var/log/pods, type: Directory}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alloy, namespace: logs}
+spec:
+  selector: {app: alloy}
+  ports: [{name: otlp, port: 4318}]

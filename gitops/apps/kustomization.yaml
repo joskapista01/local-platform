@@ -4,6 +4,9 @@ kind: Kustomization
 resources:
   - appprojects.yaml
   - argocd.yaml
+  - ingress.yaml
   - monitoring.yaml
+  - logs.yaml
+  - grafana.yaml
   - ops-agent.yaml
   - ops-agent-test-app.yaml
