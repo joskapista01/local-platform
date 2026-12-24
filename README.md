@@ -64,6 +64,10 @@ one vault and nothing else.
 `up` puts the service account's token into the cluster. It reads the token with the 1Password CLI, so 1Password asks you to
 approve once per new cluster. The token is never written to a file on your machine.
 
+An approval covers every vault you can open, not only this token, and stays valid until the CLI was idle for
+[10 minutes](https://www.1password.dev/cli/app-integration-security). So the script signs `op` out right after the read,
+also when the read fails. Locking the 1Password app ends an approval too.
+
 1. Install the [1Password CLI](https://www.1password.dev/cli/get-started) and turn on **Settings > Developer > Integrate
    with 1Password CLI** in the app. For WSL, install the CLI on Windows, because that one can
    ask the Windows app to unlock: `winget install 1password-cli` in a normal PowerShell, not as administrator. If WSL does

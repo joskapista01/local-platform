@@ -56,6 +56,15 @@ EOF
 )"
 }
 
+# Prints the token and signs op out again, also after a failure or Ctrl-C. An approval covers every vault you can open and
+# lasts until op was idle for 10 minutes, so do not leave it open. Runs in a subshell: the traps end with it.
+read_token() { # <op command>
+  local op="$1"
+  trap '"$op" signout >/dev/null 2>&1 || echo "note: $op signout failed. Lock the 1Password app to end the approval." >&2' EXIT
+  trap 'exit 130' INT TERM
+  "$op" read "$TOKEN_REF" | tr -d '\r\n'
+}
+
 # Gives the cluster its one bootstrap secret: the token External Secrets Operator reads 1Password with.
 # It goes from op to kubectl through pipes, never to disk, to the screen or into a process argument.
 store_token() {
@@ -66,7 +75,7 @@ store_token() {
   done
   [[ $op ]] || { echo "the 1Password CLI (op) is not installed" >&2; return 1; }
   echo "reading $TOKEN_REF with $op, 1Password may ask you to approve"
-  token="$("$op" read "$TOKEN_REF" | tr -d '\r\n')" || { echo "$op could not read $TOKEN_REF" >&2; return 1; }
+  token="$(read_token "$op")" || { echo "$op could not read $TOKEN_REF" >&2; return 1; }
   [[ $token == ops_* ]] || { echo "$TOKEN_REF is not a service account token, those start with ops_" >&2; return 1; }
   # Argo CD creates this namespace too, but later.
   kc get namespace ops-agent >/dev/null 2>&1 || kc create namespace ops-agent >/dev/null || return 1
