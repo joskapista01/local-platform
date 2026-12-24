@@ -1,0 +1,12 @@
+# One page for logs, errors, alerts and agent runs, at http://grafana.localhost. Everything it shows is in Git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: grafana
+resources:
+  - namespace.yaml
+  - grafana.yaml
+configMapGenerator: # new content gets a new name, which restarts the pod
+  - name: provisioning
+    files: [datasources.yml, dashboards.yml]
+  - name: dashboards
+    files: [dashboards/ops-agent-test-app.json]

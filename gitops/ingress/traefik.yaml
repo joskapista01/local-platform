@@ -1,0 +1,15 @@
+# k3s installs Traefik itself. These are the settings on top: k3d publishes node port 30880 as 127.0.0.1:80.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata: {name: traefik, namespace: kube-system}
+spec:
+  valuesContent: |
+    service: {spec: {type: NodePort}}
+    ports:
+      web: {nodePort: 30880}
+      websecure: {expose: {default: false}}
+    providers:
+      kubernetesIngress:
+        # There is no load balancer to take an address from, and Argo CD waits until an Ingress has one.
+        publishedService: {enabled: false}
+        ingressEndpoint: {hostname: localhost}

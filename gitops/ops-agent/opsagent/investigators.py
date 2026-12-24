@@ -43,8 +43,21 @@ class ClaudeCode:
             if not self.options["base_url"]:
                 raise InvestigatorError("auth is 'gateway', but base_url is empty")
             env["ANTHROPIC_BASE_URL"] = self.options["base_url"]
-        return env | {"KUBECONFIG": str(kubeconfig), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        return env | self.telemetry() | {"KUBECONFIG": str(kubeconfig), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
                       "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+
+    def telemetry(self) -> dict:
+        """Events only: a run is too short for metrics, and the events hold its tokens, cost and tool results."""
+        if not self.options.get("telemetry"):
+            return {}
+        run_id = os.environ.get("RUN_ID", "unknown")
+        return {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "none",
+                "OTEL_TRACES_EXPORTER": "none", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+                "OTEL_EXPORTER_OTLP_ENDPOINT": self.options["telemetry"], "OTEL_LOGS_EXPORT_INTERVAL": "1000",
+                "OTEL_RESOURCE_ATTRIBUTES": f"k8s.namespace.name=ops-agent,k8s.job.name={run_id}",
+                # Off by default. Written out, so that no later default can turn content on.
+                "OTEL_LOG_USER_PROMPTS": "0", "OTEL_LOG_ASSISTANT_RESPONSES": "0", "OTEL_LOG_TOOL_DETAILS": "0",
+                "OTEL_LOG_TOOL_CONTENT": "0", "OTEL_LOG_RAW_API_BODIES": "0"}
 
     def settings(self, task: Task) -> dict:
         hook = {"type": "command", "command": sys.executable, "timeout": 20, "onFailure": "block",

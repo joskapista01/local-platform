@@ -1,0 +1,13 @@
+# Alloy collects the logs of every pod, the cluster events and the ops agent's telemetry. Loki stores them for 7 days.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: logs
+resources:
+  - namespace.yaml
+  - loki.yaml
+  - alloy.yaml
+configMapGenerator: # new content gets a new name, which restarts the pod
+  - name: loki
+    files: [loki.yml]
+  - name: alloy
+    files: [config.alloy]

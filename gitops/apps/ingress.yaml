@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ingress
+  namespace: argocd
+  labels: {source: local-platform}
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/joskapista01/local-platform
+    targetRevision: main
+    path: gitops/ingress
+  destination: {server: https://kubernetes.default.svc, namespace: kube-system}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]

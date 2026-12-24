@@ -25,6 +25,8 @@ timeout_seconds = 600
 # "gateway": ANTHROPIC_AUTH_TOKEN holds a gateway key, sent to base_url. Needs a network rule for the gateway too.
 auth = "subscription"
 base_url = ""
+# Claude Code reports its model requests and tool calls here (OpenTelemetry), without prompts or content. "": off.
+telemetry = "http://alloy.logs:4318"
 
 [gate]                              # checked by code after the agent stops, before anything is pushed
 max_files = 2

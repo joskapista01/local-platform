@@ -24,6 +24,18 @@ def test_gateway_never_gets_the_subscription_token(monkeypatch, tmp_path):
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in env
 
 
+def test_telemetry_goes_to_the_collector_without_content(monkeypatch, tmp_path):
+    monkeypatch.setenv("RUN_ID", "run-1")
+    env = environment(monkeypatch, tmp_path, telemetry="http://alloy.logs:4318")
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://alloy.logs:4318"
+    assert env["OTEL_RESOURCE_ATTRIBUTES"].endswith("k8s.job.name=run-1")
+    assert {v for k, v in env.items() if k.startswith("OTEL_LOG_")} == {"0"}
+
+
+def test_telemetry_can_be_off(monkeypatch, tmp_path):
+    assert not [k for k in environment(monkeypatch, tmp_path, telemetry="") if "OTEL" in k or "TELEMETRY" in k]
+
+
 def test_missing_token_stops_the_run(monkeypatch, tmp_path):
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     with pytest.raises(InvestigatorError, match="CLAUDE_CODE_OAUTH_TOKEN"):
