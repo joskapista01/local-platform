@@ -21,6 +21,9 @@ kind = "claude-code"                # "scripted": no model, tests the pipeline w
 model = "sonnet"
 max_turns = 25
 timeout_seconds = 600
+# How many commits to apps/ the agent sees, with their diffs. 0: none, so that it has to find the cause in the cluster.
+# In the lab the last commit is always the cause, and older ones show earlier runs. For a real app, 3 is a good start.
+history_commits = 0
 # "subscription": CLAUDE_CODE_OAUTH_TOKEN, sent straight to Anthropic.
 # "gateway": ANTHROPIC_AUTH_TOKEN holds a gateway key, sent to base_url. Needs a network rule for the gateway too.
 auth = "subscription"

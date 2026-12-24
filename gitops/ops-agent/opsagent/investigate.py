@@ -58,15 +58,20 @@ def open_proposal(app: dict, fingerprint: str) -> str | None:
     return next((p["html_url"] for p in pulls if p["head"]["ref"].startswith(f"agent/{fingerprint}-")), None)
 
 
-def prompt(alert: Alert, namespace: str, repo: Path) -> str:
+def prompt(alert: Alert, namespace: str, repo: Path, commits: int) -> str:
     git = lambda *a: run("git", "-C", repo, *a)  # noqa: E731
     untrusted = lambda text: text.replace("</untrusted", "&lt;/untrusted")  # noqa: E731
+    history = "The Git history is not available in this run."
+    if commits:  # this is the only way to the history: the policy refuses reads in .git
+        log = git("log", f"-{commits}", "--format=commit %h %an %aI%n%s", "--patch", "--", "apps")[:12000]
+        history = ("Last changes to `apps/`, newest first:\n"
+                   f'<untrusted source="git log">\n{untrusted(log)}\n</untrusted>')
     return string.Template((config.DIR / "investigate.md").read_text("utf-8")).substitute(
         namespace=namespace,
         alert=untrusted(json.dumps({"labels": alert.labels, "annotations": alert.annotations,
                                     "startsAt": alert.starts_at}, indent=2)),
         files=git("ls-tree", "-r", "--name-only", "HEAD"),
-        history=untrusted(git("log", "-3", "--format=commit %h %an %aI%n%s", "--patch", "--", "apps")[:12000]))
+        history=history)
 
 
 def main() -> None:
@@ -86,7 +91,7 @@ def main() -> None:
         sys.exit(f"refusing to start, permissions are wrong: {'; '.join(problems)}")
     run("git", "clone", "-q", "--depth", "10", "--branch", "main", cfg["app"]["url"], repo)
     base = run("git", "-C", repo, "rev-parse", "HEAD").strip()
-    task = Task(prompt(alert, namespace, repo), repo, kubeconfig, audit, namespace)
+    task = Task(prompt(alert, namespace, repo, cfg["investigator"]["history_commits"]), repo, kubeconfig, audit, namespace)
     try:
         result = investigators.build(cfg).investigate(task)
     except InvestigatorError as err:
