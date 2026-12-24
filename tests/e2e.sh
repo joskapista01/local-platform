@@ -77,6 +77,15 @@ healthy() {
 }
 check "every app is synced and healthy" retry 300 healthy
 
+echo "# checks of the platform-operator skill"
+skill() { .claude/skills/platform-operator/cluster.sh "$@"; }
+says() { grep -F "$1" <<<"$(skill "${@:2}" 2>&1)"; } # <text> <command>...
+check "apps explains an app that is not healthy" says "ops-agent-secrets:" apps
+check "ingress sees that Grafana answers" retry 60 says "http://grafana.localhost answers" ingress
+check "secrets shows the state of the ExternalSecrets" says "ExternalSecret ops-agent/claude-token:" secrets
+check "sync refreshes an app" skill sync ops-agent
+check "sync copies the tokens again" skill sync tokens
+
 echo "# ops agent identity"
 admin config view --raw --minify >"$tmp/agent"
 agent config unset users >/dev/null

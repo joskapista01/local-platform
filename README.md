@@ -55,6 +55,20 @@ add the port to the address. 19090 and 19093 are the ports the old Lab 002 clust
 `./platform.sh status`. Run `up` again after a reboot. `stop` pauses the cluster, `down` deletes it, and everything in Git
 comes back with `up`. Logs and the Grafana password are not in Git, so `down` deletes them.
 
+For Tab completion in bash, add `source <path to this folder>/completion.bash` to `~/.bashrc`.
+
+### Or ask Claude Code
+
+Start Claude Code in this folder and say what you want, for example "why does Grafana not open?" or "rebuild the cluster".
+The [`platform-operator` skill](.claude/skills/platform-operator/SKILL.md) picks the command and explains the result. The
+rules in [`.claude/settings.json`](.claude/settings.json) decide what it may do:
+
+| Runs freely | Asks you first | Refused |
+|---|---|---|
+| `status`, `help`, the checks in [`cluster.sh`](.claude/skills/platform-operator/cluster.sh), kubectl reads on this cluster | `up`, `token`, `stop`, `down`, `cluster.sh sync` | `argocd` and `grafana` (they print a password), `op`, kubectl commands that write, open a shell or name Secrets, reading `~/.kube` |
+
+The rules match the text of a command, so they stop mistakes, not someone who tries to get around them.
+
 ### Secrets
 
 External Secrets Operator (ESO) copies the ops agent's tokens from 1Password into the cluster. Git holds only the names of

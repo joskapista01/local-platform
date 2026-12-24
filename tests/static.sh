@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-shellcheck platform.sh tests/*.sh
+shellcheck platform.sh tests/*.sh .claude/skills/*/*.sh
+shellcheck --shell=bash completion.bash
 python3 -m pytest -q gitops/ops-agent gitops/query-mcp
 for dir in install/argocd gitops/*/; do
   echo "# $dir"
