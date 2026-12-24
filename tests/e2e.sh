@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the guardrails and the alert path on the running cluster. Uses short-lived test pods in the shop namespace.
-# shellcheck disable=SC2329 # most functions are called through check and retry
+# shellcheck disable=SC2317,SC2329 # most functions are called through check and retry
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
