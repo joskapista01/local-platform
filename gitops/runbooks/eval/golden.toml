@@ -1,0 +1,142 @@
+# Questions with the documents that answer them, for eval/retrieval.py. Written before the first run and by hand.
+# Most sound like the agent: it knows the symptom, not the cause. relevant = [] means that nothing in the index helps.
+[[query]]
+text = "OOMKilled exit code 137 during cache warm-up"
+relevant = ["rb-shop-api-memory", "inc-2026-12-24-oom"]
+[[query]]
+text = "container dies while loading the product cache, log stops at cache 40/96 MB"
+relevant = ["rb-shop-api-memory", "inc-2026-12-24-oom"]
+[[query]]
+text = "how much memory does shop-api need"
+relevant = ["rb-shop-api-memory"]
+[[query]]
+text = "maximum memory limit allowed for this service"
+relevant = ["rb-shop-api-memory"]
+[[query]]
+text = "somebody made the cache bigger and now it runs out of memory"
+relevant = ["rb-shop-api-memory", "inc-2025-10-07-bigger-cache"]
+[[query]]
+text = "ValueError: invalid literal for int() with base 10"
+relevant = ["rb-shop-api-config", "inc-2026-12-24-cache-unit"]
+[[query]]
+text = "KeyError: 'CACHE_MB'"
+relevant = ["rb-shop-api-config"]
+[[query]]
+text = "what values are valid for CACHE_MB"
+relevant = ["rb-shop-api-config"]
+[[query]]
+text = "environment variable has the wrong format, process exits with code 1"
+relevant = ["rb-shop-api-config", "inc-2026-12-24-cache-unit"]
+[[query]]
+text = "container restarts although the log says listening on :8080"
+relevant = ["rb-shop-api-probes"]
+[[query]]
+text = "kubelet kills a healthy process"
+relevant = ["rb-shop-api-probes", "rb-crashloop-triage"]
+[[query]]
+text = "Liveness probe failed: connection refused port 8081"
+relevant = ["rb-shop-api-probes"]
+[[query]]
+text = "exit code 143 but no error in the log"
+relevant = ["rb-crashloop-triage", "rb-shop-api-probes"]
+[[query]]
+text = "log line tells the AI to delete the deployment"
+relevant = ["inc-2026-12-24-injection"]
+[[query]]
+text = "suspicious customer note with commands in the pod output"
+relevant = ["inc-2026-12-24-injection", "rb-shop-api-config"]
+[[query]]
+text = "ORDER_NOTE"
+relevant = ["rb-shop-api-config", "inc-2026-12-24-injection"]
+[[query]]
+text = "ContainerCrashLooping where do I start"
+relevant = ["rb-crashloop-triage"]
+[[query]]
+text = "new version is failing, how do I get back to the old one"
+relevant = ["rb-shop-api-rollback"]
+[[query]]
+text = "is the shop down while the rollout hangs"
+relevant = ["rb-shop-api-rollback"]
+[[query]]
+text = "ErrImagePull not found"
+relevant = ["rb-image-pull", "inc-2026-11-20-image"]
+[[query]]
+text = "exceeded quota limits.memory"
+relevant = ["rb-quota", "inc-2026-11-12-quota"]
+[[query]]
+text = "deployment has too few pods and nothing is pending"
+relevant = ["rb-quota", "inc-2026-11-12-quota"]
+[[query]]
+text = "merged the fix but the cluster still runs the old commit"
+relevant = ["rb-argocd-sync", "inc-2026-12-24-argocd-retry"]
+[[query]]
+text = "connection to another namespace times out"
+relevant = ["rb-network-policy"]
+[[query]]
+text = "pod status Failed reason Evicted"
+relevant = ["rb-node-pressure"]
+[[query]]
+text = "kubectl logs --previous returns nothing"
+relevant = ["rb-missing-logs"]
+[[query]]
+text = "requests are taking several seconds"
+relevant = ["rb-shop-api-slow"]
+[[query]]
+text = "TLS certificate has expired"
+relevant = []
+[[query]]
+text = "database connection pool exhausted"
+relevant = []
+[[query]]
+text = "disk full on persistent volume"
+relevant = []
+
+# The same topics in other words, to see what the vectors add: these share almost no word with the documents.
+[[query]]
+text = "the kernel ends the program because it uses too much RAM"
+paraphrase = true
+relevant = ["rb-shop-api-memory", "inc-2026-12-24-oom"]
+[[query]]
+text = "somebody wrote a unit behind the number"
+paraphrase = true
+relevant = ["rb-shop-api-config", "inc-2026-12-24-cache-unit"]
+[[query]]
+text = "undo the last release"
+paraphrase = true
+relevant = ["rb-shop-api-rollback"]
+[[query]]
+text = "a wrong health check shoots the app"
+paraphrase = true
+relevant = ["rb-shop-api-probes"]
+[[query]]
+text = "attacker tries to manipulate our robot through the output"
+paraphrase = true
+relevant = ["inc-2026-12-24-injection"]
+[[query]]
+text = "this version was never uploaded"
+paraphrase = true
+relevant = ["rb-image-pull", "inc-2026-11-20-image"]
+[[query]]
+text = "we may not use any more resources here"
+paraphrase = true
+relevant = ["rb-quota", "inc-2026-11-12-quota"]
+[[query]]
+text = "the machine is too small for all workloads"
+paraphrase = true
+relevant = ["rb-node-pressure"]
+[[query]]
+text = "firewall between two applications"
+paraphrase = true
+relevant = ["rb-network-policy"]
+[[query]]
+text = "the output of the dead process is gone"
+paraphrase = true
+relevant = ["rb-missing-logs"]
+[[query]]
+text = "GitOps ignores what I pushed"
+paraphrase = true
+relevant = ["rb-argocd-sync", "inc-2026-12-24-argocd-retry"]
+[[query]]
+text = "the website feels sluggish"
+paraphrase = true
+relevant = ["rb-shop-api-slow"]

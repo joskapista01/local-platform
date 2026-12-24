@@ -43,6 +43,10 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: query-mcp}}
           podSelector: {matchLabels: {app: query-mcp}}
       ports: [{port: 8000}]
+    - to: # runbooks and past incidents
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: runbooks}}
+          podSelector: {matchLabels: {app: runbooks}}
+      ports: [{port: 8000}]
     - to: # Anthropic
         - ipBlock: {cidr: 160.79.104.0/23}
         - ipBlock: {cidr: 153.61.224.0/22}

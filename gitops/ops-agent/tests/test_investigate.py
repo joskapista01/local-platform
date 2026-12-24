@@ -46,3 +46,10 @@ def test_edits_still_become_a_patch(git, tmp_path):
     (tmp_path / "repo/apps/app.yaml").write_text("value: fixed\n")
     git("add", "--all")
     assert "+value: fixed" in git("diff", "--cached", "--binary", "HEAD")
+
+
+def test_the_prompt_mentions_runbooks_only_when_they_are_on(git):
+    off, on = prompt(ALERT, "shop", git, 0), prompt(ALERT, "shop", git, 0, runbooks=True)
+    assert "runbook" not in off and "\n---\n" not in on
+    assert "`search_runbooks`" in on and "A past incident is a hint" in on
+    assert set(off.splitlines()) <= set(on.splitlines())

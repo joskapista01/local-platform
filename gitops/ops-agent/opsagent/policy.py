@@ -15,6 +15,7 @@ VALUE_FLAGS = {"-n", "-l", "-o", "-c", "--namespace", "--selector", "--output", 
 # Read-only by design, and gitops/query-mcp checks the arguments and the namespace itself. By name, so a tool that is
 # added to the server later is refused until it is listed here.
 QUERIES = {f"mcp__query__{name}" for name in ("search_logs", "count_logs", "query_metrics", "list_metrics")}
+QUERIES |= {f"mcp__runbooks__{name}" for name in ("search_runbooks", "read_runbook")}  # gitops/runbooks, read-only too
 OUTPUTS = re.compile(r"(json|yaml|wide|name|jsonpath=.*|custom-columns=.*)", re.S)
 HINT = "Run one plain kubectl get, describe or logs command."
 

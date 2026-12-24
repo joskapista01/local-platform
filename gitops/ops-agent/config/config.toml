@@ -32,6 +32,8 @@ base_url = ""
 telemetry = "http://alloy.logs:4318"
 # MCP server for log and metric queries, limited to the app's namespace. "": the agent has only kubectl.
 query_server = "http://query-mcp.query-mcp:8000/mcp"
+# MCP server for the search in runbooks and past incidents. "": off. On: "http://runbooks.runbooks:8000/mcp".
+runbook_server = ""
 
 [gate]                              # checked by code after the agent stops, before anything is pushed
 max_files = 2

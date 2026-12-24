@@ -47,3 +47,11 @@ def test_missing_token_stops_the_run(monkeypatch, tmp_path):
 def test_failed_runs_never_count_as_a_report(line):
     with pytest.raises(InvestigatorError):
         ClaudeCode.parse(line)
+
+
+def test_only_configured_servers_are_used(monkeypatch):
+    monkeypatch.setenv("RUN_ID", "run-1")
+    assert ClaudeCode(OPTIONS | {"query_server": "", "runbook_server": ""}).mcp_servers() == {}
+    servers = ClaudeCode(OPTIONS | {"query_server": "http://q/mcp", "runbook_server": "http://r/mcp"}).mcp_servers()
+    assert {name: s["url"] for name, s in servers.items()} == {"query": "http://q/mcp", "runbooks": "http://r/mcp"}
+    assert servers["runbooks"]["headers"] == {"X-Run-Id": "run-1"}

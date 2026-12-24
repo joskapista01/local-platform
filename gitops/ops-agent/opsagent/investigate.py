@@ -68,15 +68,18 @@ def clone(url: str, repo: Path, git_dir: Path):
     return lambda *a: run("git", "-C", repo, f"--git-dir={git_dir}", "--work-tree=.", *a)
 
 
-def prompt(alert: Alert, namespace: str, git, commits: int) -> str:
+def prompt(alert: Alert, namespace: str, git, commits: int, runbooks: bool = False) -> str:
     untrusted = lambda text: text.replace("</untrusted", "&lt;/untrusted")  # noqa: E731
     history = "The Git history is not available in this run."
     if commits:
         log = git("log", f"-{commits}", "--format=commit %h %an %aI%n%s", "--patch", "--", "apps")[:12000]
         history = ("Last changes to `apps/`, newest first:\n"
                    f'<untrusted source="git log">\n{untrusted(log)}\n</untrusted>')
+    tools = rules = ""
+    if runbooks:
+        tools, rules = (config.DIR / "runbooks.md").read_text("utf-8").split("---\n")
     return string.Template((config.DIR / "investigate.md").read_text("utf-8")).substitute(
-        namespace=namespace,
+        namespace=namespace, runbook_tools=tools, runbook_rules=rules,
         alert=untrusted(json.dumps({"labels": alert.labels, "annotations": alert.annotations,
                                     "startsAt": alert.starts_at}, indent=2)),
         files=git("ls-tree", "-r", "--name-only", "HEAD"),
@@ -100,7 +103,9 @@ def main() -> None:
         sys.exit(f"refusing to start, permissions are wrong: {'; '.join(problems)}")
     git = clone(cfg["app"]["url"], repo, work / "git")
     base = git("rev-parse", "HEAD").strip()
-    task = Task(prompt(alert, namespace, git, cfg["investigator"]["history_commits"]), repo, kubeconfig, audit, namespace)
+    options = cfg["investigator"]
+    text = prompt(alert, namespace, git, options["history_commits"], bool(options.get("runbook_server")))
+    task = Task(text, repo, kubeconfig, audit, namespace)
     try:
         result = investigators.build(cfg).investigate(task)
     except InvestigatorError as err:
