@@ -26,7 +26,4 @@ $alert
 Files in this repository:
 $files
 
-Last changes to `apps/`, newest first:
-<untrusted source="git log">
 $history
-</untrusted>

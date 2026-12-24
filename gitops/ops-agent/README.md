@@ -63,6 +63,8 @@ Grafana shows the same for the last 7 days, with a link to each pull request: ht
 An escalation is only in the log so far, nothing notifies you. To break the app on purpose, use lab 002 in ai-stack.
 Settings are in `config/config.toml`. `max_runs_per_day = 0` pauses the agent, and `kind = "scripted"` tests the
 pipeline without a model.
+`history_commits` sets how many commits to `apps/` the agent sees. It is 0 here, because in the lab the last commit is
+always the cause. The log and metric queries still reach back to earlier runs.
 
 ## Guardrails
 
